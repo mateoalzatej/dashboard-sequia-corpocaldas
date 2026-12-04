@@ -54,9 +54,9 @@ Después, todo en un comando:
 python src/corp_actualizar.py
 ```
 
-Encadena los tres pasos, deja bitácora en `salidas/bitacora/` y avisa si alguna
-estación lleva dos cortes o más sin reportar. Devuelve 0 si todo salió bien y 1
-si algún paso falló.
+Encadena los cuatro pasos —descarga, ENSO, cálculo y tablero—, deja bitácora en
+`salidas/bitacora/` y avisa si alguna estación lleva dos cortes o más sin
+reportar. Devuelve 0 si todo salió bien y 1 si algún paso falló.
 
 En Windows, `actualizar.bat` hace lo mismo usando el venv sin tener que
 activarlo, y su encabezado trae el comando `schtasks` para programarlo. El
@@ -68,6 +68,7 @@ Los pasos también se pueden correr sueltos:
 python src/descarga/corp_cdiac.py        # CDIAC -> data/raw/ y data/processed/
 python src/descarga/corp_enso.py         # NOAA  -> data/enso/oni_roni.csv
 python src/sequia/corp_indicadores.py    # cálculo -> salidas/
+python src/dashboard/corp_tablero.py     # tablero -> dashboard/
 ```
 
 Los tres son idempotentes: se pueden volver a correr sin duplicar nada.
@@ -100,11 +101,31 @@ data/
 src/
   corp_actualizar.py   orquestador de la corrida semanal
   descarga/      corp_cdiac.py, corp_enso.py
+  dashboard/     corp_tablero.py
   sequia/        corp_ventanas.py (núcleo), corp_thiessen.py,
                  corp_config.py, corp_indicadores.py
+dashboard/       corp_tablero_sequia.html, generado
 salidas/         indicadores calculados y pesos de Thiessen usados
 tests/
 ```
+
+## El tablero
+
+`dashboard/corp_tablero_sequia.html` se regenera en cada corrida y **abre con
+doble clic**: los datos van embebidos y los gráficos son SVG escrito a mano,
+sin Plotly ni CDN. No necesita servidor ni conexión, que es como se va a
+consultar en campo.
+
+Muestra por cuenca el último SPI y los días sin lluvia, la serie de los últimos
+tres meses, el estado de las estaciones y los pesos de Thiessen que se usaron.
+
+Los cortes que no se pudieron calcular aparecen **en gris y rotulados «sin
+dato»**, no como cero ni como un hueco. En un tablero de sequía un hueco sin
+explicación se lee como «no hay sequía», que es lo contrario de lo que pasa
+cuando falta el dato.
+
+Para ajustar cuánta historia se muestra, `MESES_A_MOSTRAR` en
+`src/dashboard/corp_tablero.py`.
 
 ## Validación
 

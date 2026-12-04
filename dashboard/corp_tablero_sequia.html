@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indicadores de sequía</title>
+<style>
+:root{--tinta:#0f172a;--suave:#64748b;--linea:#e2e8f0;--fondo:#f8fafc;
+      --papel:#ffffff;--acento:#0f766e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--tinta);
+     font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.envoltura{max-width:1080px;margin:0 auto;padding:28px 16px 60px}
+header.top{border-bottom:3px solid var(--acento);padding-bottom:14px;
+           margin-bottom:26px}
+header.top h1{margin:0 0 4px;font-size:25px;letter-spacing:-.02em}
+header.top .sub{margin:0;color:var(--suave);font-size:13.5px}
+.cuenca{background:var(--papel);border:1px solid var(--linea);border-radius:10px;
+        padding:20px 22px;margin-bottom:22px}
+.cuenca h2{margin:0 0 3px;font-size:19px}
+.cuenca .sub{margin:0 0 16px;color:var(--suave);font-size:13px}
+.tarjetas{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.tar{flex:1 1 240px;background:var(--fondo);border:1px solid var(--linea);
+     border-left:5px solid #cbd5e1;border-radius:8px;padding:12px 15px}
+.tar-t{font-size:12px;text-transform:uppercase;letter-spacing:.06em;
+       color:var(--suave)}
+.tar-v{font-size:29px;font-weight:650;letter-spacing:-.02em;margin:2px 0 3px}
+.tar-p{font-size:13px;color:var(--suave)}
+.min{font-size:11.5px}
+.graficos{display:flex;gap:22px;flex-wrap:wrap}
+.g{flex:1 1 440px;min-width:0}
+.g-ancho{flex:1 1 100%}
+.g h3{margin:0 0 8px;font-size:14px;font-weight:600}
+.gr{width:100%;height:auto;overflow:visible}
+.eje{stroke:#94a3b8;stroke-width:1}
+.media{fill:none;stroke:#0f766e;stroke-width:2;stroke-dasharray:5 3}
+text{text-anchor:middle;font-family:inherit}
+.val{font-size:10.5px;fill:#334155;font-weight:600}
+.nd{font-size:9px;fill:#94a3b8}
+.et{font-size:10px;fill:#475569}
+.et2{font-size:9px;fill:#94a3b8}
+.leyenda{font-size:11.5px;color:var(--suave);margin:4px 0 0}
+.lm{display:inline-block;width:16px;border-top:2px dashed var(--acento);
+    vertical-align:middle}
+.aviso{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid #f59e0b;
+       border-radius:7px;padding:11px 14px;margin-bottom:17px;font-size:13px}
+.nota{font-size:12.5px;color:var(--suave);margin:14px 0 0}
+details{margin-top:16px;border-top:1px solid var(--linea);padding-top:12px}
+summary{cursor:pointer;font-size:13px;color:var(--acento);font-weight:600}
+.dos{display:flex;gap:20px;flex-wrap:wrap;margin-top:12px}
+table{flex:1 1 320px;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:5px 9px;border-bottom:1px solid var(--linea)}
+th{color:var(--suave);font-weight:600;font-size:11px;text-transform:uppercase;
+   letter-spacing:.04em}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:#15803d}.mal{color:#b91c1c}.off{color:var(--suave)}
+footer{color:var(--suave);font-size:12px;border-top:1px solid var(--linea);
+       padding-top:14px;margin-top:8px}
+footer code{background:var(--fondo);padding:1px 5px;border-radius:4px}
+@media(max-width:620px){.graficos{gap:14px}.tar-v{font-size:25px}}
+</style>
+</head>
+<body>
+<div class="envoltura">
+<header class="top">
+  <h1>Indicadores de sequía — INSPIRAGUA</h1>
+  <p class="sub">Quebrada Grande y río Tapias · Corpocaldas ·
+     generado el 03/12/2026 22:54</p>
+</header>
+<section class="cuenca">
+<h2>Quebrada Grande</h2><p class="sub">Ventana de 30 días · cortes el 1, 11, 21 de cada mes · climatología 1991–2020 (PPT_cuenca, IDEAM)</p>
+<div class="aviso"><strong>Limitación de los datos.</strong> VERIFICADA con datos a 2026-12-02. Balancin de 0.254 mm. CUIDADO: estacion con problemas de medicion conocidos; subregistra. Reporte erratico: mediana 253 registros/dia, minimo 3. Sus valores de SPI no son publicables hasta revisar la estacion</div>
+<div class="tarjetas"><div class="tar" style="border-left-color:#dc2626"><div class="tar-t">SPI-30 días</div><div class="tar-v">-3.09</div><div class="tar-p">Extremadamente seco<br><span class="min">01 Dec 2026 · 45 mm, media 279 mm</span></div></div><div class="tar" style="border-left-color:#dc2626"><div class="tar-t">Días sin lluvia</div><div class="tar-v">19 de 25</div><div class="tar-p">media histórica 9.4<br><span class="min">01 Dec 2026 · ventana de 30 días con 25 días de registro</span></div></div></div>
+<div class="graficos">
+  <div class="g"><h3>SPI de 30 días</h3><svg viewBox="0 0 460 216" class="gr" preserveAspectRatio="xMidYMid meet" role="img"><line x1="0" y1="22.5" x2="460" y2="22.5" class="eje"/><rect x="9.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>01/09/2026: ventana con menos de 24 dias con dato</title></rect><text x="23.0" y="9.5" class="nd">sin dato</text><text x="23.0" y="186.0" class="et">01 Se</text><text x="23.0" y="200.0" class="et2">p</text><rect x="55.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>11/09/2026: ventana con menos de 24 dias con dato</title></rect><text x="69.0" y="9.5" class="nd">sin dato</text><text x="69.0" y="186.0" class="et">11 Se</text><text x="69.0" y="200.0" class="et2">p</text><rect x="101.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>21/09/2026: ventana con menos de 24 dias con dato</title></rect><text x="115.0" y="9.5" class="nd">sin dato</text><text x="115.0" y="186.0" class="et">21 Se</text><text x="115.0" y="200.0" class="et2">p</text><rect x="147.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>01/10/2026: ventana con menos de 24 dias con dato</title></rect><text x="161.0" y="9.5" class="nd">sin dato</text><text x="161.0" y="186.0" class="et">01 Oc</text><text x="161.0" y="200.0" class="et2">t</text><rect x="193.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>11/10/2026: ventana con menos de 24 dias con dato</title></rect><text x="207.0" y="9.5" class="nd">sin dato</text><text x="207.0" y="186.0" class="et">11 Oc</text><text x="207.0" y="200.0" class="et2">t</text><rect x="239.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>21/10/2026: ventana con menos de 24 dias con dato</title></rect><text x="253.0" y="9.5" class="nd">sin dato</text><text x="253.0" y="186.0" class="et">21 Oc</text><text x="253.0" y="200.0" class="et2">t</text><rect x="285.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>01/11/2026: ventana con menos de 24 dias con dato</title></rect><text x="299.0" y="9.5" class="nd">sin dato</text><text x="299.0" y="186.0" class="et">01 No</text><text x="299.0" y="200.0" class="et2">v</text><rect x="331.7" y="14.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>11/11/2026: ventana con menos de 24 dias con dato</title></rect><text x="345.0" y="9.5" class="nd">sin dato</text><text x="345.0" y="186.0" class="et">11 No</text><text x="345.0" y="200.0" class="et2">v</text><rect x="377.7" y="22.5" width="26.7" height="125.0" fill="#dc2626" rx="2"><title>21/11/2026: Extremadamente seco. 78.2 mm frente a una media de 308.8 mm</title></rect><text x="391.0" y="160.5" class="val">-3.09</text><text x="391.0" y="186.0" class="et">21 No</text><text x="391.0" y="200.0" class="et2">v</text><rect x="423.7" y="22.5" width="26.7" height="125.0" fill="#dc2626" rx="2"><title>01/12/2026: Extremadamente seco. 45.0 mm frente a una media de 279.2 mm</title></rect><text x="437.0" y="160.5" class="val">-3.09</text><text x="437.0" y="186.0" class="et">01 De</text><text x="437.0" y="200.0" class="et2">c</text></svg>
+    <p class="leyenda">Escala de la OMM. Negativo es déficit de lluvia.</p></div>
+  <div class="g"><h3>Días sin lluvia en la ventana</h3>
+    <svg viewBox="0 0 460 216" class="gr" preserveAspectRatio="xMidYMid meet" role="img"><line x1="0" y1="147.5" x2="460" y2="147.5" class="eje"/><rect x="9.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>01/09/2026: ventana con menos de 24 dias con dato</title></rect><text x="23.0" y="134.5" class="nd">sin dato</text><text x="23.0" y="186.0" class="et">01 Se</text><text x="23.0" y="200.0" class="et2">p</text><rect x="55.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>11/09/2026: ventana con menos de 24 dias con dato</title></rect><text x="69.0" y="134.5" class="nd">sin dato</text><text x="69.0" y="186.0" class="et">11 Se</text><text x="69.0" y="200.0" class="et2">p</text><rect x="101.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>21/09/2026: ventana con menos de 24 dias con dato</title></rect><text x="115.0" y="134.5" class="nd">sin dato</text><text x="115.0" y="186.0" class="et">21 Se</text><text x="115.0" y="200.0" class="et2">p</text><rect x="147.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>01/10/2026: ventana con menos de 24 dias con dato</title></rect><text x="161.0" y="134.5" class="nd">sin dato</text><text x="161.0" y="186.0" class="et">01 Oc</text><text x="161.0" y="200.0" class="et2">t</text><rect x="193.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>11/10/2026: ventana con menos de 24 dias con dato</title></rect><text x="207.0" y="134.5" class="nd">sin dato</text><text x="207.0" y="186.0" class="et">11 Oc</text><text x="207.0" y="200.0" class="et2">t</text><rect x="239.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>21/10/2026: ventana con menos de 24 dias con dato</title></rect><text x="253.0" y="134.5" class="nd">sin dato</text><text x="253.0" y="186.0" class="et">21 Oc</text><text x="253.0" y="200.0" class="et2">t</text><rect x="285.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>01/11/2026: ventana con menos de 24 dias con dato</title></rect><text x="299.0" y="134.5" class="nd">sin dato</text><text x="299.0" y="186.0" class="et">01 No</text><text x="299.0" y="200.0" class="et2">v</text><rect x="331.7" y="139.5" width="26.7" height="8" fill="#e2e8f0" rx="2"><title>11/11/2026: ventana con menos de 24 dias con dato</title></rect><text x="345.0" y="134.5" class="nd">sin dato</text><text x="345.0" y="186.0" class="et">11 No</text><text x="345.0" y="200.0" class="et2">v</text><rect x="377.7" y="42.2" width="26.7" height="105.3" fill="#dc2626" rx="2"><title>21/11/2026: 16 días sin lluvia de 24 con registro. Media histórica 8.1</title></rect><text x="391.0" y="37.2" class="val">16</text><text x="391.0" y="186.0" class="et">21 No</text><text x="391.0" y="200.0" class="et2">v</text><rect x="423.7" y="22.5" width="26.7" height="125.0" fill="#dc2626" rx="2"><title>01/12/2026: 19 días sin lluvia de 25 con registro. Media histórica 9.4</title></rect><text x="437.0" y="17.5" class="val">19</text><text x="437.0" y="186.0" class="et">01 De</text><text x="437.0" y="200.0" class="et2">c</text><polyline points="23.0,24.8 69.0,33.8 115.0,41.1 161.0,48.8 207.0,59.4 253.0,67.5 299.0,81.0 345.0,89.3 391.0,94.1 437.0,85.9" class="media"/></svg>
+    <p class="leyenda"><span class="lm"></span> media histórica del mismo
+      corte en 1991–2020</p></div>
+</div>
+<p class="nota">8 corte(s) del período no se pudieron calcular: ventana con menos de 24 dias con dato. Aparecen en gris, no como cero.</p>
+<details><summary>Estaciones y pesos de Thiessen</summary>
+  <div class="dos">
+    <table><thead><tr><th>Estación</th><th>Cota</th><th>Estado</th>
+      <th>Último dato</th></tr></thead>
+      <tbody><tr><td>Marmato Alcaldía - JDEGER</td><td class="num">1310 m</td><td><span class="ok">reportando</span></td><td class="min">2026-12-01</td></tr><tr><td>Supía Alcaldía - JDEGER</td><td class="num">1186 m</td><td><span class="off">fuera de operación</span></td><td class="min">—</td></tr><tr><td>Río Supía - San Cayetano</td><td class="num">1215 m</td><td><span class="off">fuera de operación</span></td><td class="min">—</td></tr></tbody></table>
+    <table><thead><tr><th>Combinación usada</th><th>Días</th></tr></thead>
+      <tbody><tr><td>ninguna estación reportando</td><td class="num">79</td></tr><tr><td>Marmato Alcaldía - JDEGER=1.0000</td><td class="num">76</td></tr></tbody></table>
+  </div>
+</details>
+</section><section class="cuenca">
+<h2>Río Tapias</h2><p class="sub">Ventana de 30 días · cortes el 1, 11, 21 de cada mes · climatología 1991–2020 (La Cristalina, IDEAM)</p>
+
+<div class="tarjetas"><div class="tar" style="border-left-color:#fbbf24"><div class="tar-t">SPI-30 días</div><div class="tar-v">-1.20</div><div class="tar-p">Moderadamente seco<br><span class="min">01 Dec 2026 · 131 mm, media 280 mm</span></div></div><div class="tar" style="border-left-color:#dc2626"><div class="tar-t">Días sin lluvia</div><div class="tar-v">18 de 28</div><div class="tar-p">media histórica 8.7<br><span class="min">01 Dec 2026 · ventana de 30 días con 28 días de registro</span></div></div></div>
+<div class="graficos">
+  <div class="g"><h3>SPI de 30 días</h3><svg viewBox="0 0 460 216" class="gr" preserveAspectRatio="xMidYMid meet" role="img"><line x1="0" y1="22.5" x2="460" y2="22.5" class="eje"/><rect x="9.7" y="22.5" width="26.7" height="68.8" fill="#fbbf24" rx="2"><title>01/09/2026: Moderadamente seco. 19.7 mm frente a una media de 76.6 mm</title></rect><text x="23.0" y="104.3" class="val">-1.22</text><text x="23.0" y="186.0" class="et">01 Se</text><text x="23.0" y="200.0" class="et2">p</text><rect x="55.7" y="22.5" width="26.7" height="92.0" fill="#f97316" rx="2"><title>11/09/2026: Severamente seco. 26.6 mm frente a una media de 93.3 mm</title></rect><text x="69.0" y="127.5" class="val">-1.62</text><text x="69.0" y="186.0" class="et">11 Se</text><text x="69.0" y="200.0" class="et2">p</text><rect x="101.7" y="22.5" width="26.7" height="125.0" fill="#dc2626" rx="2"><title>21/09/2026: Extremadamente seco. 20.8 mm frente a una media de 104.7 mm</title></rect><text x="115.0" y="160.5" class="val">-2.21</text><text x="115.0" y="186.0" class="et">21 Se</text><text x="115.0" y="200.0" class="et2">p</text><rect x="147.7" y="22.5" width="26.7" height="109.0" fill="#f97316" rx="2"><title>01/10/2026: Severamente seco. 50.0 mm frente a una media de 146.0 mm</title></rect><text x="161.0" y="144.5" class="val">-1.92</text><text x="161.0" y="186.0" class="et">01 Oc</text><text x="161.0" y="200.0" class="et2">t</text><rect x="193.7" y="22.5" width="26.7" height="57.5" fill="#fbbf24" rx="2"><title>11/10/2026: Moderadamente seco. 133.0 mm frente a una media de 203.6 mm</title></rect><text x="207.0" y="93.0" class="val">-1.02</text><text x="207.0" y="186.0" class="et">11 Oc</text><text x="207.0" y="200.0" class="et2">t</text><rect x="239.7" y="22.5" width="26.7" height="19.0" fill="#cbd5e1" rx="2"><title>21/10/2026: Normal. 209.6 mm frente a una media de 253.7 mm</title></rect><text x="253.0" y="54.5" class="val">-0.34</text><text x="253.0" y="186.0" class="et">21 Oc</text><text x="253.0" y="200.0" class="et2">t</text><rect x="285.7" y="22.5" width="26.7" height="24.2" fill="#cbd5e1" rx="2"><title>01/11/2026: Normal. 209.8 mm frente a una media de 283.2 mm</title></rect><text x="299.0" y="59.7" class="val">-0.43</text><text x="299.0" y="186.0" class="et">01 No</text><text x="299.0" y="200.0" class="et2">v</text><rect x="331.7" y="22.5" width="26.7" height="41.6" fill="#cbd5e1" rx="2"><title>11/11/2026: Normal. 185.1 mm frente a una media de 267.7 mm</title></rect><text x="345.0" y="77.1" class="val">-0.73</text><text x="345.0" y="186.0" class="et">11 No</text><text x="345.0" y="200.0" class="et2">v</text><rect x="377.7" y="22.5" width="26.7" height="66.4" fill="#fbbf24" rx="2"><title>21/11/2026: Moderadamente seco. 165.0 mm frente a una media de 289.9 mm</title></rect><text x="391.0" y="101.9" class="val">-1.17</text><text x="391.0" y="186.0" class="et">21 No</text><text x="391.0" y="200.0" class="et2">v</text><rect x="423.7" y="22.5" width="26.7" height="67.8" fill="#fbbf24" rx="2"><title>01/12/2026: Moderadamente seco. 130.8 mm frente a una media de 279.7 mm</title></rect><text x="437.0" y="103.3" class="val">-1.20</text><text x="437.0" y="186.0" class="et">01 De</text><text x="437.0" y="200.0" class="et2">c</text></svg>
+    <p class="leyenda">Escala de la OMM. Negativo es déficit de lluvia.</p></div>
+  <div class="g"><h3>Días sin lluvia en la ventana</h3>
+    <svg viewBox="0 0 460 216" class="gr" preserveAspectRatio="xMidYMid meet" role="img"><line x1="0" y1="147.5" x2="460" y2="147.5" class="eje"/><rect x="9.7" y="22.5" width="26.7" height="125.0" fill="#dc2626" rx="2"><title>01/09/2026: 26 días sin lluvia de 30 con registro. Media histórica 18.6</title></rect><text x="23.0" y="17.5" class="val">26</text><text x="23.0" y="186.0" class="et">01 Se</text><text x="23.0" y="200.0" class="et2">p</text><rect x="55.7" y="27.3" width="26.7" height="120.2" fill="#dc2626" rx="2"><title>11/09/2026: 25 días sin lluvia de 30 con registro. Media histórica 16.7</title></rect><text x="69.0" y="22.3" class="val">25</text><text x="69.0" y="186.0" class="et">11 Se</text><text x="69.0" y="200.0" class="et2">p</text><rect x="101.7" y="22.5" width="26.7" height="125.0" fill="#dc2626" rx="2"><title>21/09/2026: 26 días sin lluvia de 30 con registro. Media histórica 16.0</title></rect><text x="115.0" y="17.5" class="val">26</text><text x="115.0" y="186.0" class="et">21 Se</text><text x="115.0" y="200.0" class="et2">p</text><rect x="147.7" y="51.3" width="26.7" height="96.2" fill="#dc2626" rx="2"><title>01/10/2026: 20 días sin lluvia de 30 con registro. Media histórica 15.0</title></rect><text x="161.0" y="46.3" class="val">20</text><text x="161.0" y="186.0" class="et">01 Oc</text><text x="161.0" y="200.0" class="et2">t</text><rect x="193.7" y="89.8" width="26.7" height="57.7" fill="#cbd5e1" rx="2"><title>11/10/2026: 12 días sin lluvia de 30 con registro. Media histórica 13.1</title></rect><text x="207.0" y="84.8" class="val">12</text><text x="207.0" y="186.0" class="et">11 Oc</text><text x="207.0" y="200.0" class="et2">t</text><rect x="239.7" y="109.0" width="26.7" height="38.5" fill="#93c5fd" rx="2"><title>21/10/2026: 8 días sin lluvia de 30 con registro. Media histórica 11.3</title></rect><text x="253.0" y="104.0" class="val">8</text><text x="253.0" y="186.0" class="et">21 Oc</text><text x="253.0" y="200.0" class="et2">t</text><rect x="285.7" y="104.2" width="26.7" height="43.3" fill="#cbd5e1" rx="2"><title>01/11/2026: 9 días sin lluvia de 30 con registro. Media histórica 9.5</title></rect><text x="299.0" y="99.2" class="val">9</text><text x="299.0" y="186.0" class="et">01 No</text><text x="299.0" y="200.0" class="et2">v</text><rect x="331.7" y="85.0" width="26.7" height="62.5" fill="#f97316" rx="2"><title>11/11/2026: 13 días sin lluvia de 30 con registro. Media histórica 8.5</title></rect><text x="345.0" y="80.0" class="val">13</text><text x="345.0" y="186.0" class="et">11 No</text><text x="345.0" y="200.0" class="et2">v</text><rect x="377.7" y="85.0" width="26.7" height="62.5" fill="#dc2626" rx="2"><title>21/11/2026: 13 días sin lluvia de 30 con registro. Media histórica 8.0</title></rect><text x="391.0" y="80.0" class="val">13</text><text x="391.0" y="186.0" class="et">21 No</text><text x="391.0" y="200.0" class="et2">v</text><rect x="423.7" y="61.0" width="26.7" height="86.5" fill="#dc2626" rx="2"><title>01/12/2026: 18 días sin lluvia de 28 con registro. Media histórica 8.7</title></rect><text x="437.0" y="56.0" class="val">18</text><text x="437.0" y="186.0" class="et">01 De</text><text x="437.0" y="200.0" class="et2">c</text><polyline points="23.0,58.1 69.0,67.1 115.0,70.6 161.0,75.4 207.0,84.4 253.0,93.1 299.0,101.8 345.0,106.4 391.0,109.0 437.0,105.5" class="media"/></svg>
+    <p class="leyenda"><span class="lm"></span> media histórica del mismo
+      corte en 1991–2020</p></div>
+</div>
+
+<details><summary>Estaciones y pesos de Thiessen</summary>
+  <div class="dos">
+    <table><thead><tr><th>Estación</th><th>Cota</th><th>Estado</th>
+      <th>Último dato</th></tr></thead>
+      <tbody><tr><td>Neira Alcaldía - JDEGER</td><td class="num">1973 m</td><td><span class="ok">reportando</span></td><td class="min">2026-12-02</td></tr><tr><td>Neira - Hogares Juveniles</td><td class="num">2053 m</td><td><span class="off">fuera de operación</span></td><td class="min">—</td></tr><tr><td>Río Tapias</td><td class="num">825 m</td><td><span class="ok">reportando</span></td><td class="min">2026-12-02</td></tr></tbody></table>
+    <table><thead><tr><th>Combinación usada</th><th>Días</th></tr></thead>
+      <tbody><tr><td>Neira Alcaldía - JDEGER=0.6327; Río Tapias=0.3673</td><td class="num">133</td></tr><tr><td>Río Tapias=1.0000</td><td class="num">13</td></tr><tr><td>Neira Alcaldía - JDEGER=1.0000</td><td class="num">7</td></tr><tr><td>ninguna estación reportando</td><td class="num">2</td></tr></tbody></table>
+  </div>
+</details>
+</section><section class="cuenca enso">
+<h2>El Niño / La Niña</h2>
+<p class="sub">Índices del Niño 3.4 publicados por el Climate Prediction
+Center de la NOAA. Son regionales: valen para las dos cuencas.</p>
+<div class="tarjetas">
+<div class="tar" style="border-left-color:#dc2626"><div class="tar-t">ONI</div><div class="tar-v">+2.73</div><div class="tar-p">El Niño<br><span class="min">temporada SON 2026</span></div></div>
+<div class="tar" style="border-left-color:#dc2626"><div class="tar-t">RONI</div><div class="tar-v">+2.15</div><div class="tar-p">ONI relativo<br><span class="min">temporada SON 2026</span></div></div>
+</div>
+<div class="graficos"><div class="g g-ancho"><h3>ONI, últimas temporadas</h3>
+<svg viewBox="0 0 560 216" class="gr" preserveAspectRatio="xMidYMid meet" role="img"><line x1="0" y1="124.7" x2="560" y2="124.7" class="eje"/><rect x="8.4" y="124.7" width="23.2" height="16.1" fill="#cbd5e1" rx="2"><title>ASO 2025: ONI -0.43, RONI -0.78</title></rect><text x="20.0" y="153.8" class="val">-0.43</text><text x="20.0" y="186.0" class="et">Sep 2</text><text x="20.0" y="200.0" class="et2">5</text><rect x="48.4" y="124.7" width="23.2" height="21.3" fill="#3b82f6" rx="2"><title>SON 2025: ONI -0.57, RONI -0.93</title></rect><text x="60.0" y="159.0" class="val">-0.57</text><text x="60.0" y="186.0" class="et">Oct 2</text><text x="60.0" y="200.0" class="et2">5</text><rect x="88.4" y="124.7" width="23.2" height="22.8" fill="#3b82f6" rx="2"><title>OND 2025: ONI -0.61, RONI -0.98</title></rect><text x="100.0" y="160.5" class="val">-0.61</text><text x="100.0" y="186.0" class="et">Nov 2</text><text x="100.0" y="200.0" class="et2">5</text><rect x="128.4" y="124.7" width="23.2" height="22.5" fill="#3b82f6" rx="2"><title>NDJ 2025: ONI -0.60, RONI -1.04</title></rect><text x="140.0" y="160.1" class="val">-0.60</text><text x="140.0" y="186.0" class="et">Dec 2</text><text x="140.0" y="200.0" class="et2">5</text><rect x="168.4" y="124.7" width="23.2" height="14.6" fill="#cbd5e1" rx="2"><title>DJF 2026: ONI -0.39, RONI -0.91</title></rect><text x="180.0" y="152.3" class="val">-0.39</text><text x="180.0" y="186.0" class="et">Jan 2</text><text x="180.0" y="200.0" class="et2">6</text><rect x="208.4" y="124.7" width="23.2" height="7.9" fill="#cbd5e1" rx="2"><title>JFM 2026: ONI -0.21, RONI -0.76</title></rect><text x="220.0" y="145.5" class="val">-0.21</text><text x="220.0" y="186.0" class="et">Feb 2</text><text x="220.0" y="200.0" class="et2">6</text><rect x="248.4" y="120.6" width="23.2" height="4.1" fill="#cbd5e1" rx="2"><title>FMA 2026: ONI +0.11, RONI -0.44</title></rect><text x="260.0" y="115.6" class="val">+0.11</text><text x="260.0" y="186.0" class="et">Mar 2</text><text x="260.0" y="200.0" class="et2">6</text><rect x="288.4" y="107.5" width="23.2" height="17.2" fill="#cbd5e1" rx="2"><title>MAM 2026: ONI +0.46, RONI -0.04</title></rect><text x="300.0" y="102.5" class="val">+0.46</text><text x="300.0" y="186.0" class="et">Apr 2</text><text x="300.0" y="200.0" class="et2">6</text><rect x="328.4" y="89.1" width="23.2" height="35.6" fill="#f97316" rx="2"><title>AMJ 2026: ONI +0.95, RONI +0.49</title></rect><text x="340.0" y="84.1" class="val">+0.95</text><text x="340.0" y="186.0" class="et">May 2</text><text x="340.0" y="200.0" class="et2">6</text><rect x="368.4" y="72.6" width="23.2" height="52.0" fill="#f97316" rx="2"><title>MJJ 2026: ONI +1.39, RONI +0.97</title></rect><text x="380.0" y="67.6" class="val">+1.39</text><text x="380.0" y="186.0" class="et">Jun 2</text><text x="380.0" y="200.0" class="et2">6</text><rect x="408.4" y="57.3" width="23.2" height="67.4" fill="#dc2626" rx="2"><title>JJA 2026: ONI +1.80, RONI +1.36</title></rect><text x="420.0" y="52.3" class="val">+1.80</text><text x="420.0" y="186.0" class="et">Jul 2</text><text x="420.0" y="200.0" class="et2">6</text><rect x="448.4" y="43.8" width="23.2" height="80.8" fill="#dc2626" rx="2"><title>JAS 2026: ONI +2.16, RONI +1.69</title></rect><text x="460.0" y="38.8" class="val">+2.16</text><text x="460.0" y="186.0" class="et">Aug 2</text><text x="460.0" y="200.0" class="et2">6</text><rect x="488.4" y="30.7" width="23.2" height="93.9" fill="#dc2626" rx="2"><title>ASO 2026: ONI +2.51, RONI +2.01</title></rect><text x="500.0" y="25.7" class="val">+2.51</text><text x="500.0" y="186.0" class="et">Sep 2</text><text x="500.0" y="200.0" class="et2">6</text><rect x="528.4" y="22.5" width="23.2" height="102.2" fill="#dc2626" rx="2"><title>SON 2026: ONI +2.73, RONI +2.15</title></rect><text x="540.0" y="17.5" class="val">+2.73</text><text x="540.0" y="186.0" class="et">Oct 2</text><text x="540.0" y="200.0" class="et2">6</text></svg>
+<p class="leyenda">Cada temporada es un promedio móvil de tres meses.
+Sobre +0.5 es El Niño; bajo −0.5, La Niña.</p></div></div>
+</section>
+<footer>
+  <p>Cada valor corresponde a la ventana de 30 días que termina en la fecha
+  de corte, comparada con esa misma ventana del calendario en cada año de la
+  climatología. La lluvia de operación viene de las estaciones del SIMAC,
+  combinadas por polígonos de Thiessen recalculados con las estaciones
+  disponibles cada día.</p>
+  <p>Los cortes sin barra no son cero: son ventanas sin suficientes días con
+  registro. El motivo está en <code>salidas/indicadores_&lt;cuenca&gt;_operacion.csv</code>,
+  columna <code>no_calculable</code>.</p>
+  <p>Generado por <code>src/dashboard/corp_tablero.py</code>. Archivo
+  autocontenido: no requiere servidor ni conexión.</p>
+</footer>
+</div>
+</body>
+</html>

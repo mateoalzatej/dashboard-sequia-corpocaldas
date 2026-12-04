@@ -19,6 +19,8 @@ rompe nada -el indicador sale como no calculable- pero si nadie mira la
 bitacora, puede pasar meses asi. Eso ya ocurrio dos veces en este proyecto.
 
 Salidas:
+  salidas/indicadores_<cuenca>_operacion.csv   los indicadores
+  dashboard/corp_tablero_sequia.html           el tablero, autocontenido
   salidas/bitacora/actualizacion_<fecha>.log   detalle de la corrida
   salidas/bitacora/historial.csv               un renglon por corrida
 
@@ -45,6 +47,7 @@ import pandas as pd
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src" / "descarga"))
 sys.path.insert(0, str(RAIZ / "src" / "sequia"))
+sys.path.insert(0, str(RAIZ / "src" / "dashboard"))
 
 # ── Configuracion (editar aqui) ────────────────────────────────────────────
 # Dias sin reportar a partir de los cuales se avisa. 20 dias son dos cortes
@@ -56,6 +59,7 @@ DIAS_AVISO_SILENCIO: int = 20
 DESCARGAR_CDIAC: bool = True
 DESCARGAR_ENSO: bool = True
 CALCULAR: bool = True
+GENERAR_TABLERO: bool = True
 
 log = logging.getLogger("actualizar")
 
@@ -281,6 +285,10 @@ def main() -> int:
         import corp_indicadores
         resultados["indicadores"] = _paso("calculo de indicadores",
                                           corp_indicadores.main)
+    if GENERAR_TABLERO:
+        import corp_tablero
+        resultados["tablero"] = _paso("generacion del tablero",
+                                      corp_tablero.main)
 
     log.info("")
     log.info("=" * 70)

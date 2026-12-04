@@ -1,0 +1,528 @@
+"""
+corp_tablero.py
+---------------
+Genera el tablero HTML a partir de lo que dejo corp_indicadores.py.
+
+El archivo que produce es autocontenido: los datos van embebidos y los
+graficos son SVG escrito a mano, sin Plotly ni CDN. Asi abre con doble clic
+desde cualquier carpeta, sin servidor y sin internet, que es como se va a
+consultar en campo.
+
+Muestra, por cuenca, el SPI y los dias sin lluvia de la ventana de 30 dias en
+cada corte, el estado del ENSO, y de forma explicita los cortes que NO se
+pudieron calcular con su motivo. Un hueco sin explicacion en un tablero de
+sequia se lee como "no hay sequia", que es justo lo contrario de lo que pasa
+cuando falta el dato.
+
+Proyecto : Corpocaldas - INSPIRAGUA
+Linea    : sequia / dashboard
+Autor    : Mateo
+Fecha    : 2026-12-04
+"""
+
+from __future__ import annotations
+
+import html
+import sys
+from datetime import date, datetime
+from pathlib import Path
+
+import pandas as pd
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RAIZ / "src" / "sequia"))
+
+import corp_config as C  # noqa: E402
+
+# ── Configuracion (editar aqui) ────────────────────────────────────────────
+CUENCAS: tuple[str, ...] = ("qgrande", "tapias")
+MESES_A_MOSTRAR: int = 3
+SALIDA = "dashboard/corp_tablero_sequia.html"
+
+# Escala de la OMM para el SPI. Son categorias descriptivas del indice, no
+# estados de alerta: la regla de alerta es otra decision y no esta tomada.
+CATEGORIAS_SPI = [
+    (2.0, float("inf"), "Extremadamente húmedo", "#1d4ed8"),
+    (1.5, 2.0, "Muy húmedo", "#3b82f6"),
+    (1.0, 1.5, "Moderadamente húmedo", "#93c5fd"),
+    (-1.0, 1.0, "Normal", "#cbd5e1"),
+    (-1.5, -1.0, "Moderadamente seco", "#fbbf24"),
+    (-2.0, -1.5, "Severamente seco", "#f97316"),
+    (float("-inf"), -2.0, "Extremadamente seco", "#dc2626"),
+]
+
+GRIS_SIN_DATO = "#e2e8f0"
+
+
+def categoria_spi(v: float) -> tuple[str, str]:
+    """Categoria y color de la OMM para un valor de SPI.
+
+    Args:
+        v: valor del SPI.
+
+    Returns:
+        Par (nombre de la categoria, color hexadecimal).
+    """
+    for bajo, alto, nombre, color in CATEGORIAS_SPI:
+        if bajo <= v < alto:
+            return nombre, color
+    return "Normal", "#cbd5e1"
+
+
+# ── Graficos en SVG ────────────────────────────────────────────────────────
+def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
+            cero_al_medio: bool = True, media: list[float] | None = None,
+            formato: str = "{:+.2f}") -> str:
+    """Dibuja un grafico de barras en SVG.
+
+    Args:
+        datos: lista de {etiqueta, valor, color, titulo}. valor None dibuja
+            una barra vacia, que es como se muestran los cortes sin calcular.
+        alto: alto del area de dibujo en px.
+        ancho_barra: ancho de cada barra con su separacion.
+        cero_al_medio: True ubica el cero segun el rango (para el SPI, que es
+            positivo y negativo); False apoya las barras en la base.
+        media: serie de la media climatologica, para dibujarla encima.
+        formato: formato de la etiqueta numerica.
+
+    Returns:
+        El elemento <svg> como texto.
+    """
+    n = len(datos)
+    ancho = max(n * ancho_barra, 60)
+    valores = [d["valor"] for d in datos if d["valor"] is not None]
+    if media:
+        valores += [m for m in media if m is not None]
+    if not valores:
+        return '<p class="vacio">Sin datos para graficar.</p>'
+
+    vmax = max(valores + ([0.0] if cero_al_medio else []))
+    vmin = min(valores + ([0.0] if cero_al_medio else [0.0]))
+    if vmax == vmin:
+        vmax, vmin = vmax + 1, vmin - 1
+    margen = (vmax - vmin) * 0.18
+    vmax, vmin = vmax + margen, vmin - margen
+
+    def y(v: float) -> float:
+        return alto - (v - vmin) / (vmax - vmin) * alto
+
+    partes = [f'<svg viewBox="0 0 {ancho} {alto + 46}" class="gr" '
+              f'preserveAspectRatio="xMidYMid meet" role="img">']
+    y0 = y(0)
+    partes.append(f'<line x1="0" y1="{y0:.1f}" x2="{ancho}" y2="{y0:.1f}" '
+                  f'class="eje"/>')
+
+    for i, d in enumerate(datos):
+        cx = i * ancho_barra + ancho_barra / 2
+        bw = ancho_barra * 0.58
+        titulo = html.escape(d.get("titulo", ""))
+        if d["valor"] is None:
+            partes.append(
+                f'<rect x="{cx - bw/2:.1f}" y="{y0 - 8:.1f}" width="{bw:.1f}" '
+                f'height="8" fill="{GRIS_SIN_DATO}" rx="2">'
+                f'<title>{titulo}</title></rect>'
+                f'<text x="{cx:.1f}" y="{y0 - 13:.1f}" class="nd">sin dato</text>')
+        else:
+            v = d["valor"]
+            yv = y(v)
+            top, h = (yv, y0 - yv) if v >= 0 else (y0, yv - y0)
+            partes.append(
+                f'<rect x="{cx - bw/2:.1f}" y="{top:.1f}" width="{bw:.1f}" '
+                f'height="{max(h, 1.5):.1f}" fill="{d["color"]}" rx="2">'
+                f'<title>{titulo}</title></rect>')
+            ty = top - 5 if v >= 0 else top + h + 13
+            partes.append(f'<text x="{cx:.1f}" y="{ty:.1f}" class="val">'
+                          f'{formato.format(v)}</text>')
+        partes.append(f'<text x="{cx:.1f}" y="{alto + 16:.1f}" class="et">'
+                      f'{html.escape(d["etiqueta"][:5])}</text>')
+        partes.append(f'<text x="{cx:.1f}" y="{alto + 30:.1f}" class="et2">'
+                      f'{html.escape(d["etiqueta"][5:])}</text>')
+
+    if media:
+        pts = [f"{i * ancho_barra + ancho_barra / 2:.1f},{y(m):.1f}"
+               for i, m in enumerate(media) if m is not None]
+        if len(pts) > 1:
+            partes.append(f'<polyline points="{" ".join(pts)}" class="media"/>')
+
+    partes.append("</svg>")
+    return "".join(partes)
+
+
+# ── Lectura de lo que dejo el calculo ──────────────────────────────────────
+def _indicadores(cuenca_id: str) -> pd.DataFrame:
+    """Lee los indicadores arealmente publicables de una cuenca.
+
+    Args:
+        cuenca_id: identificador de la cuenca.
+
+    Returns:
+        Tabla filtrada a tipo=areal y publicar=True, recortada a los ultimos
+        MESES_A_MOSTRAR meses. Vacia si no hay archivo.
+    """
+    ruta = RAIZ / "salidas" / f"indicadores_{cuenca_id}_operacion.csv"
+    if not ruta.exists():
+        return pd.DataFrame()
+    df = pd.read_csv(ruta, parse_dates=["fecha_corte"])
+    df = df[df["tipo"] == "areal"]
+    if "publicar" in df.columns:
+        df = df[df["publicar"].astype(str).str.lower() == "true"]
+    if df.empty:
+        return df
+    desde = df["fecha_corte"].max() - pd.DateOffset(months=MESES_A_MOSTRAR)
+    return df[df["fecha_corte"] >= desde].sort_values("fecha_corte")
+
+
+def _estaciones(cuenca_id: str) -> pd.DataFrame:
+    """Estaciones de la cuenca con su estado y cuanto llevan sin reportar."""
+    inv = pd.read_csv(RAIZ / "data" / "estaciones" / "estaciones_simac.csv",
+                      dtype={"station_sk": "Int64"})
+    inv = inv[(inv["cuenca"] == cuenca_id) & (inv["variable"] == "precipitacion")]
+    filas = []
+    for _, f in inv.iterrows():
+        activa = str(f["activa"]).strip().lower() == "si"
+        ultimo, dias = None, None
+        ruta = (RAIZ / "data" / "processed"
+                / f"diario_{int(f['station_sk'])}_precipitacion.csv")
+        if ruta.exists():
+            s = pd.read_csv(ruta, parse_dates=["fecha"],
+                            index_col="fecha")["precipitacion"].dropna()
+            if not s.empty:
+                ultimo = s.index.max().date()
+                dias = (date.today() - ultimo).days
+        filas.append({"nombre": f["nombre"], "cota": f["cota_msnm"],
+                      "activa": activa, "ultimo": ultimo, "dias": dias,
+                      "nota": str(f["observaciones"] or "")})
+    return pd.DataFrame(filas)
+
+
+def _pesos(cuenca_id: str) -> pd.DataFrame:
+    """Combinaciones de Thiessen que se usaron, de mas a menos dias."""
+    ruta = RAIZ / "salidas" / f"thiessen_{cuenca_id}.csv"
+    if not ruta.exists():
+        return pd.DataFrame()
+    return pd.read_csv(ruta).sort_values("n_dias", ascending=False)
+
+
+def _enso(meses: int = 14) -> pd.DataFrame:
+    """Ultimas temporadas del ONI y el RONI."""
+    ruta = RAIZ / "data" / "enso" / "oni_roni.csv"
+    if not ruta.exists():
+        return pd.DataFrame()
+    df = pd.read_csv(ruta, parse_dates=["fecha_central"])
+    return df.sort_values("fecha_central").tail(meses)
+
+
+# ── Armado del HTML ────────────────────────────────────────────────────────
+def _tarjeta(titulo: str, valor: str, pie: str, color: str) -> str:
+    """Tarjeta grande con el ultimo valor de un indicador."""
+    return (f'<div class="tar" style="border-left-color:{color}">'
+            f'<div class="tar-t">{html.escape(titulo)}</div>'
+            f'<div class="tar-v">{html.escape(valor)}</div>'
+            f'<div class="tar-p">{pie}</div></div>')
+
+
+def _panel_cuenca(cuenca_id: str) -> str:
+    """Arma el bloque HTML de una cuenca."""
+    cfg = C.cargar_cuenca(cuenca_id)
+    nombre = cfg["cuenca"]["nombre"]
+    v, cal = cfg["ventanas"], cfg["calibracion"]
+    df = _indicadores(cuenca_id)
+
+    cab = (f'<h2>{html.escape(nombre)}</h2>'
+           f'<p class="sub">Ventana de {v["dias"]} días · cortes el '
+           f'{", ".join(str(d) for d in v["cortes_dias_mes"])} de cada mes · '
+           f'climatología {cal["anios"][0]}–{cal["anios"][1]} '
+           f'({html.escape(cal["estaciones_ppt"][0]["nombre"])}, '
+           f'{html.escape(cal["fuente"])})</p>')
+
+    if df.empty:
+        return (f'<section class="cuenca">{cab}'
+                f'<p class="aviso">No hay indicadores calculados para esta '
+                f'cuenca.</p></section>')
+
+    spi = df[df["indicador"] == "SPI"]
+    dsl = df[df["indicador"] == "DSL_dias"]
+
+    # ── tarjetas con el ultimo valor ──
+    tarjetas = []
+    ok_spi = spi[spi["valor"].notna()]
+    if not ok_spi.empty:
+        u = ok_spi.iloc[-1]
+        catn, catc = categoria_spi(float(u["valor"]))
+        tarjetas.append(_tarjeta(
+            "SPI-30 días", f'{u["valor"]:+.2f}',
+            f'{catn}<br><span class="min">{u["fecha_corte"]:%d %b %Y} · '
+            f'{u["valor_bruto"]:.0f} mm, media {u["media_cal"]:.0f} mm</span>',
+            catc))
+    ok_dsl = dsl[dsl["valor"].notna()]
+    if not ok_dsl.empty:
+        u = ok_dsl.iloc[-1]
+        exceso = u["valor"] - u["media_cal"]
+        color = "#dc2626" if exceso >= 5 else ("#f97316" if exceso >= 2
+                                               else "#cbd5e1")
+        tarjetas.append(_tarjeta(
+            "Días sin lluvia", f'{u["valor"]:.0f} de {u["n_validos"]:.0f}',
+            f'media histórica {u["media_cal"]:.1f}<br>'
+            f'<span class="min">{u["fecha_corte"]:%d %b %Y} · ventana de '
+            f'{v["dias"]} días con {u["n_validos"]:.0f} días de registro</span>',
+            color))
+
+    # ── graficos ──
+    d_spi = []
+    for _, f in spi.iterrows():
+        if pd.isna(f["valor"]):
+            d_spi.append({"etiqueta": f'{f["fecha_corte"]:%d %b}', "valor": None,
+                          "color": GRIS_SIN_DATO,
+                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
+                                    f'{f["no_calculable"]}'})
+        else:
+            catn, catc = categoria_spi(float(f["valor"]))
+            d_spi.append({"etiqueta": f'{f["fecha_corte"]:%d %b}',
+                          "valor": float(f["valor"]), "color": catc,
+                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: {catn}. '
+                                    f'{f["valor_bruto"]:.1f} mm frente a una '
+                                    f'media de {f["media_cal"]:.1f} mm'})
+
+    d_dsl, medias = [], []
+    for _, f in dsl.iterrows():
+        medias.append(None if pd.isna(f["media_cal"]) else float(f["media_cal"]))
+        if pd.isna(f["valor"]):
+            d_dsl.append({"etiqueta": f'{f["fecha_corte"]:%d %b}', "valor": None,
+                          "color": GRIS_SIN_DATO,
+                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
+                                    f'{f["no_calculable"]}'})
+        else:
+            ex = float(f["valor"]) - float(f["media_cal"])
+            col = "#dc2626" if ex >= 5 else ("#f97316" if ex >= 2
+                                             else ("#cbd5e1" if ex >= -2
+                                                   else "#93c5fd"))
+            d_dsl.append({"etiqueta": f'{f["fecha_corte"]:%d %b}',
+                          "valor": float(f["valor"]), "color": col,
+                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
+                                    f'{f["valor"]:.0f} días sin lluvia de '
+                                    f'{f["n_validos"]:.0f} con registro. '
+                                    f'Media histórica {f["media_cal"]:.1f}'})
+
+    # ── estaciones ──
+    est = _estaciones(cuenca_id)
+    filas_est, notas = [], []
+    for _, f in est.iterrows():
+        if f["activa"]:
+            estado = (f'<span class="ok">reportando</span>' if (f["dias"] or 99) <= 7
+                      else f'<span class="mal">{f["dias"]} días sin reportar</span>')
+        else:
+            estado = '<span class="off">fuera de operación</span>'
+        filas_est.append(
+            f'<tr><td>{html.escape(str(f["nombre"]))}</td>'
+            f'<td class="num">{f["cota"]} m</td><td>{estado}</td>'
+            f'<td class="min">{f["ultimo"] or "—"}</td></tr>')
+        if f["activa"] and "CUIDADO" in f["nota"]:
+            notas.append(html.escape(f['nota']))
+
+    pesos = _pesos(cuenca_id)
+
+    def _combinacion(r: pd.Series) -> str:
+        """Texto de una combinacion. Ojo: float('nan') es truthy."""
+        w = r["pesos"]
+        if pd.isna(w) or not str(w).strip():
+            return "ninguna estación reportando"
+        return str(w)
+
+    filas_w = "".join(
+        f'<tr><td>{html.escape(_combinacion(r))}</td>'
+        f'<td class="num">{int(r["n_dias"])}</td></tr>'
+        for _, r in pesos.iterrows()) or '<tr><td colspan="2">—</td></tr>'
+
+    aviso = ""
+    if notas:
+        aviso = ('<div class="aviso"><strong>Limitación de los datos.</strong> '
+                 + " ".join(notas) + "</div>")
+
+    sin_calc = df[df["valor"].isna()]
+    pie_sin = ""
+    if not sin_calc.empty:
+        n = sin_calc["fecha_corte"].nunique()
+        motivo = sin_calc["no_calculable"].iloc[0]
+        pie_sin = (f'<p class="nota">{n} corte(s) del período no se pudieron '
+                   f'calcular: {html.escape(str(motivo))}. Aparecen en gris, '
+                   f'no como cero.</p>')
+
+    return f"""<section class="cuenca">
+{cab}
+{aviso}
+<div class="tarjetas">{"".join(tarjetas)}</div>
+<div class="graficos">
+  <div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True)}
+    <p class="leyenda">Escala de la OMM. Negativo es déficit de lluvia.</p></div>
+  <div class="g"><h3>Días sin lluvia en la ventana</h3>
+    {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}")}
+    <p class="leyenda"><span class="lm"></span> media histórica del mismo
+      corte en {cal["anios"][0]}–{cal["anios"][1]}</p></div>
+</div>
+{pie_sin}
+<details><summary>Estaciones y pesos de Thiessen</summary>
+  <div class="dos">
+    <table><thead><tr><th>Estación</th><th>Cota</th><th>Estado</th>
+      <th>Último dato</th></tr></thead>
+      <tbody>{"".join(filas_est)}</tbody></table>
+    <table><thead><tr><th>Combinación usada</th><th>Días</th></tr></thead>
+      <tbody>{filas_w}</tbody></table>
+  </div>
+</details>
+</section>"""
+
+
+def _panel_enso() -> str:
+    """Bloque del ENSO, comun a las dos cuencas."""
+    df = _enso()
+    if df.empty:
+        return ""
+    u = df.iloc[-1]
+    def color(v: float) -> str:
+        if v >= 1.5:
+            return "#dc2626"
+        if v >= 0.5:
+            return "#f97316"
+        if v <= -1.5:
+            return "#1d4ed8"
+        if v <= -0.5:
+            return "#3b82f6"
+        return "#cbd5e1"
+
+    datos = [{"etiqueta": f'{f["fecha_central"]:%b %y}',
+              "valor": float(f["oni"]), "color": color(float(f["oni"])),
+              "titulo": f'{f["temporada"]} {int(f["anio"])}: '
+                        f'ONI {f["oni"]:+.2f}, RONI {f["roni"]:+.2f}'}
+             for _, f in df.iterrows()]
+
+    fase = ("El Niño" if u["oni"] >= 0.5 else
+            "La Niña" if u["oni"] <= -0.5 else "Neutral")
+    return f"""<section class="cuenca enso">
+<h2>El Niño / La Niña</h2>
+<p class="sub">Índices del Niño 3.4 publicados por el Climate Prediction
+Center de la NOAA. Son regionales: valen para las dos cuencas.</p>
+<div class="tarjetas">
+{_tarjeta("ONI", f'{u["oni"]:+.2f}',
+          f'{fase}<br><span class="min">temporada {u["temporada"]} '
+          f'{int(u["anio"])}</span>', color(float(u["oni"])))}
+{_tarjeta("RONI", f'{u["roni"]:+.2f}',
+          f'ONI relativo<br><span class="min">temporada {u["temporada"]} '
+          f'{int(u["anio"])}</span>', color(float(u["roni"])))}
+</div>
+<div class="graficos"><div class="g g-ancho"><h3>ONI, últimas temporadas</h3>
+{_barras(datos, ancho_barra=40)}
+<p class="leyenda">Cada temporada es un promedio móvil de tres meses.
+Sobre +0.5 es El Niño; bajo −0.5, La Niña.</p></div></div>
+</section>"""
+
+
+ESTILO = """
+:root{--tinta:#0f172a;--suave:#64748b;--linea:#e2e8f0;--fondo:#f8fafc;
+      --papel:#ffffff;--acento:#0f766e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--tinta);
+     font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.envoltura{max-width:1080px;margin:0 auto;padding:28px 16px 60px}
+header.top{border-bottom:3px solid var(--acento);padding-bottom:14px;
+           margin-bottom:26px}
+header.top h1{margin:0 0 4px;font-size:25px;letter-spacing:-.02em}
+header.top .sub{margin:0;color:var(--suave);font-size:13.5px}
+.cuenca{background:var(--papel);border:1px solid var(--linea);border-radius:10px;
+        padding:20px 22px;margin-bottom:22px}
+.cuenca h2{margin:0 0 3px;font-size:19px}
+.cuenca .sub{margin:0 0 16px;color:var(--suave);font-size:13px}
+.tarjetas{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.tar{flex:1 1 240px;background:var(--fondo);border:1px solid var(--linea);
+     border-left:5px solid #cbd5e1;border-radius:8px;padding:12px 15px}
+.tar-t{font-size:12px;text-transform:uppercase;letter-spacing:.06em;
+       color:var(--suave)}
+.tar-v{font-size:29px;font-weight:650;letter-spacing:-.02em;margin:2px 0 3px}
+.tar-p{font-size:13px;color:var(--suave)}
+.min{font-size:11.5px}
+.graficos{display:flex;gap:22px;flex-wrap:wrap}
+.g{flex:1 1 440px;min-width:0}
+.g-ancho{flex:1 1 100%}
+.g h3{margin:0 0 8px;font-size:14px;font-weight:600}
+.gr{width:100%;height:auto;overflow:visible}
+.eje{stroke:#94a3b8;stroke-width:1}
+.media{fill:none;stroke:#0f766e;stroke-width:2;stroke-dasharray:5 3}
+text{text-anchor:middle;font-family:inherit}
+.val{font-size:10.5px;fill:#334155;font-weight:600}
+.nd{font-size:9px;fill:#94a3b8}
+.et{font-size:10px;fill:#475569}
+.et2{font-size:9px;fill:#94a3b8}
+.leyenda{font-size:11.5px;color:var(--suave);margin:4px 0 0}
+.lm{display:inline-block;width:16px;border-top:2px dashed var(--acento);
+    vertical-align:middle}
+.aviso{background:#fffbeb;border:1px solid #fde68a;border-left:5px solid #f59e0b;
+       border-radius:7px;padding:11px 14px;margin-bottom:17px;font-size:13px}
+.nota{font-size:12.5px;color:var(--suave);margin:14px 0 0}
+details{margin-top:16px;border-top:1px solid var(--linea);padding-top:12px}
+summary{cursor:pointer;font-size:13px;color:var(--acento);font-weight:600}
+.dos{display:flex;gap:20px;flex-wrap:wrap;margin-top:12px}
+table{flex:1 1 320px;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:5px 9px;border-bottom:1px solid var(--linea)}
+th{color:var(--suave);font-weight:600;font-size:11px;text-transform:uppercase;
+   letter-spacing:.04em}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:#15803d}.mal{color:#b91c1c}.off{color:var(--suave)}
+footer{color:var(--suave);font-size:12px;border-top:1px solid var(--linea);
+       padding-top:14px;margin-top:8px}
+footer code{background:var(--fondo);padding:1px 5px;border-radius:4px}
+@media(max-width:620px){.graficos{gap:14px}.tar-v{font-size:25px}}
+"""
+
+
+def construir() -> str:
+    """Arma el HTML completo del tablero.
+
+    Returns:
+        El documento como texto, listo para escribir a disco.
+    """
+    paneles = "".join(_panel_cuenca(c) for c in CUENCAS) + _panel_enso()
+    ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
+    return f"""<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Indicadores de sequía</title>
+<style>{ESTILO}</style>
+</head>
+<body>
+<div class="envoltura">
+<header class="top">
+  <h1>Indicadores de sequía — INSPIRAGUA</h1>
+  <p class="sub">Quebrada Grande y río Tapias · Corpocaldas ·
+     generado el {ahora}</p>
+</header>
+{paneles}
+<footer>
+  <p>Cada valor corresponde a la ventana de 30 días que termina en la fecha
+  de corte, comparada con esa misma ventana del calendario en cada año de la
+  climatología. La lluvia de operación viene de las estaciones del SIMAC,
+  combinadas por polígonos de Thiessen recalculados con las estaciones
+  disponibles cada día.</p>
+  <p>Los cortes sin barra no son cero: son ventanas sin suficientes días con
+  registro. El motivo está en <code>salidas/indicadores_&lt;cuenca&gt;_operacion.csv</code>,
+  columna <code>no_calculable</code>.</p>
+  <p>Generado por <code>src/dashboard/corp_tablero.py</code>. Archivo
+  autocontenido: no requiere servidor ni conexión.</p>
+</footer>
+</div>
+</body>
+</html>"""
+
+
+def main() -> None:
+    """Escribe el tablero en disco."""
+    destino = RAIZ / SALIDA
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text(construir(), encoding="utf-8")
+    kb = destino.stat().st_size / 1024
+    print(f"  tablero -> {SALIDA}  ({kb:.0f} KB)")
+    print(f"  abrir con doble clic: {destino}")
+
+
+if __name__ == "__main__":
+    main()

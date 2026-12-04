@@ -1,32 +1,104 @@
 cuenca,origen,tipo,indicador,publicar,fecha_corte,valor,unidad,valor_bruto,unidad_bruto,n_validos,n_anios_cal,media_cal,no_calculable
+qgrande,areal (Thiessen),areal,SPI,True,2026-08-01,-1.3043013740893752,adimensional,44.96,mm,30,29,145.55172413793105,
+qgrande,areal (Thiessen),areal,SPI,True,2026-08-11,-0.941866406216832,adimensional,53.6,mm,25,29,137.93103448275863,
+qgrande,areal (Thiessen),areal,SPI,True,2026-08-21,,adimensional,,mm,15,29,151.0,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,True,2026-09-01,,adimensional,,mm,5,29,161.13793103448276,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,True,2026-09-11,,adimensional,,mm,2,28,192.46428571428572,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,True,2026-09-21,,adimensional,,mm,3,28,194.35714285714286,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,True,2026-10-01,,adimensional,,mm,2,28,212.28571428571428,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,True,2026-10-11,,adimensional,,mm,5,26,234.3846153846154,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,True,2026-10-21,,adimensional,,mm,4,26,260.4307692307692,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,SPI,True,2026-11-01,,adimensional,,mm,11,27,291.7814814814815,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,SPI,True,2026-11-11,,adimensional,,mm,14,27,308.0777777777778,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,SPI,True,2026-11-21,-3.09,adimensional,78.22,mm,24,27,308.77777777777777,
 qgrande,areal (Thiessen),areal,SPI,True,2026-12-01,-3.09,adimensional,44.949999999999996,mm,25,28,279.25,
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-08-01,26.0,dias secos,26.0,dias secos,30,29,19.17241379310345,
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-08-11,21.0,dias secos,21.0,dias secos,25,29,19.724137931034484,
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-08-21,,dias secos,,dias secos,15,29,19.103448275862068,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-09-01,,dias secos,,dias secos,5,29,18.655172413793103,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-09-11,,dias secos,,dias secos,2,28,17.285714285714285,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-09-21,,dias secos,,dias secos,3,28,16.178571428571427,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-10-01,,dias secos,,dias secos,2,28,15.0,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-10-11,,dias secos,,dias secos,5,26,13.384615384615385,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_dias,True,2026-10-21,,dias secos,,dias secos,4,26,12.153846153846153,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_dias,True,2026-11-01,,dias secos,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_dias,True,2026-11-11,,dias secos,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_dias,True,2026-11-21,16.0,dias secos,16.0,dias secos,24,27,8.11111111111111,
 qgrande,areal (Thiessen),areal,DSL_dias,True,2026-12-01,19.0,dias secos,19.0,dias secos,25,28,9.357142857142858,
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-08-01,94.82758620689654,percentil 0-100,26.0,dias secos,30,29,19.17241379310345,
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-08-11,53.44827586206896,percentil 0-100,21.0,dias secos,25,29,19.724137931034484,
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-08-21,,percentil 0-100,,dias secos,15,29,19.103448275862068,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-09-01,,percentil 0-100,,dias secos,5,29,18.655172413793103,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-09-11,,percentil 0-100,,dias secos,2,28,17.285714285714285,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-09-21,,percentil 0-100,,dias secos,3,28,16.178571428571427,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-10-01,,percentil 0-100,,dias secos,2,28,15.0,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-10-11,,percentil 0-100,,dias secos,5,26,13.384615384615385,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,False,2026-10-21,,percentil 0-100,,dias secos,4,26,12.153846153846153,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_pct,False,2026-11-01,,percentil 0-100,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_pct,False,2026-11-11,,percentil 0-100,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_pct,False,2026-11-21,100.0,percentil 0-100,16.0,dias secos,24,27,8.11111111111111,
 qgrande,areal (Thiessen),areal,DSL_pct,False,2026-12-01,96.42857142857143,percentil 0-100,19.0,dias secos,25,28,9.357142857142858,
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-08-01,6.827586206896552,dias,26.0,dias secos,30,29,19.17241379310345,
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-08-11,1.275862068965516,dias,21.0,dias secos,25,29,19.724137931034484,
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-08-21,,dias,,dias secos,15,29,19.103448275862068,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-09-01,,dias,,dias secos,5,29,18.655172413793103,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-09-11,,dias,,dias secos,2,28,17.285714285714285,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-09-21,,dias,,dias secos,3,28,16.178571428571427,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-10-01,,dias,,dias secos,2,28,15.0,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-10-11,,dias,,dias secos,5,26,13.384615384615385,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,False,2026-10-21,,dias,,dias secos,4,26,12.153846153846153,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_anom,False,2026-11-01,,dias,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_anom,False,2026-11-11,,dias,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
 qgrande,areal (Thiessen),areal,DSL_anom,False,2026-11-21,7.888888888888889,dias,16.0,dias secos,24,27,8.11111111111111,
 qgrande,areal (Thiessen),areal,DSL_anom,False,2026-12-01,9.642857142857142,dias,19.0,dias secos,25,28,9.357142857142858,
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-08-01,-1.3043013740893752,adimensional,44.96,mm,30,29,145.55172413793105,
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-08-11,-0.941866406216832,adimensional,53.6,mm,25,29,137.93103448275863,
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-08-21,,adimensional,,mm,15,29,151.0,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-09-01,,adimensional,,mm,5,29,161.13793103448276,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-09-11,,adimensional,,mm,2,28,192.46428571428572,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-09-21,,adimensional,,mm,3,28,194.35714285714286,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-10-01,,adimensional,,mm,2,28,212.28571428571428,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-10-11,,adimensional,,mm,5,26,234.3846153846154,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-10-21,,adimensional,,mm,4,26,260.4307692307692,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-11-01,,adimensional,,mm,11,27,291.7814814814815,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-11-11,,adimensional,,mm,14,27,308.0777777777778,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-11-21,-3.09,adimensional,78.22,mm,24,27,308.77777777777777,
 qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,True,2026-12-01,-3.09,adimensional,44.949999999999996,mm,25,28,279.25,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-08-01,26.0,dias secos,26.0,dias secos,30,29,19.17241379310345,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-08-11,21.0,dias secos,21.0,dias secos,25,29,19.724137931034484,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-08-21,,dias secos,,dias secos,15,29,19.103448275862068,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-09-01,,dias secos,,dias secos,5,29,18.655172413793103,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-09-11,,dias secos,,dias secos,2,28,17.285714285714285,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-09-21,,dias secos,,dias secos,3,28,16.178571428571427,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-10-01,,dias secos,,dias secos,2,28,15.0,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-10-11,,dias secos,,dias secos,5,26,13.384615384615385,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-10-21,,dias secos,,dias secos,4,26,12.153846153846153,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-11-01,,dias secos,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-11-11,,dias secos,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-11-21,16.0,dias secos,16.0,dias secos,24,27,8.11111111111111,
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_dias,True,2026-12-01,19.0,dias secos,19.0,dias secos,25,28,9.357142857142858,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-08-01,94.82758620689654,percentil 0-100,26.0,dias secos,30,29,19.17241379310345,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-08-11,53.44827586206896,percentil 0-100,21.0,dias secos,25,29,19.724137931034484,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-08-21,,percentil 0-100,,dias secos,15,29,19.103448275862068,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-09-01,,percentil 0-100,,dias secos,5,29,18.655172413793103,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-09-11,,percentil 0-100,,dias secos,2,28,17.285714285714285,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-09-21,,percentil 0-100,,dias secos,3,28,16.178571428571427,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-10-01,,percentil 0-100,,dias secos,2,28,15.0,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-10-11,,percentil 0-100,,dias secos,5,26,13.384615384615385,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-10-21,,percentil 0-100,,dias secos,4,26,12.153846153846153,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-11-01,,percentil 0-100,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-11-11,,percentil 0-100,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-11-21,100.0,percentil 0-100,16.0,dias secos,24,27,8.11111111111111,
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,False,2026-12-01,96.42857142857143,percentil 0-100,19.0,dias secos,25,28,9.357142857142858,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-08-01,6.827586206896552,dias,26.0,dias secos,30,29,19.17241379310345,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-08-11,1.275862068965516,dias,21.0,dias secos,25,29,19.724137931034484,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-08-21,,dias,,dias secos,15,29,19.103448275862068,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-09-01,,dias,,dias secos,5,29,18.655172413793103,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-09-11,,dias,,dias secos,2,28,17.285714285714285,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-09-21,,dias,,dias secos,3,28,16.178571428571427,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-10-01,,dias,,dias secos,2,28,15.0,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-10-11,,dias,,dias secos,5,26,13.384615384615385,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-10-21,,dias,,dias secos,4,26,12.153846153846153,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-11-01,,dias,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-11-11,,dias,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
 qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,False,2026-11-21,7.888888888888889,dias,16.0,dias secos,24,27,8.11111111111111,

@@ -264,7 +264,10 @@ def _fuentes(cfg: dict, serie_cal: pd.Series
     print(f"  Thiessen: cuenca {cuenca.area / 1e6:.1f} km2, "
           f"{len(tabla)} combinacion(es) de estaciones")
     for _, f in tabla.iterrows():
-        print(f"      {f['n_dias']:3d} dias  {f['pesos'] or f['estaciones']}")
+        # float('nan') es truthy, asi que no sirve `f['pesos'] or ...`
+        w = f["pesos"]
+        texto = str(w) if (pd.notna(w) and str(w).strip()) else str(f["estaciones"])
+        print(f"      {f['n_dias']:3d} dias  {texto}")
     return {"areal (Thiessen)": areal, **estaciones}, tabla
 
 
