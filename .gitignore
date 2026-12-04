@@ -7,6 +7,7 @@ src/descarga/Descarga_Web.ipynb
 
 # ── Credenciales: nunca al repositorio ─────────────────────────────────────
 config/cdiac_token.txt
+config/cdiac_credenciales.txt
 config/credenciales.py
 .env
 

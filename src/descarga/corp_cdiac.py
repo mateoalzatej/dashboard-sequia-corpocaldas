@@ -86,10 +86,20 @@ BASE = "https://cdiac.manizales.unal.edu.co/etl-cdiac/api/querySystem"
 URL_DATOS = f"{BASE}/getHydrometeorologicalDataByStation"
 URL_LOGIN = f"{BASE}/login"
 
-# El token es una credencial: no va en el repo. Se lee de la variable de
-# entorno CDIAC_TOKEN o de config/cdiac_token.txt (ignorado por git).
+# OJO con que se guarda aqui. El campo se llama "token" en la peticion, pero
+# la API lo acepta con contenidos muy distintos: un JWT vencido hace anos
+# funciono igual que la cadena "usuario,contrasena". Todo indica que el
+# servidor no lo valida.
+#
+# Por eso NO hay que poner aqui usuario y contrasena reales: si el campo no se
+# verifica, guardar credenciales de verdad solo agrega riesgo sin agregar
+# acceso. Lo pasado se queda en este archivo, que git ignora y nunca se
+# versiono.
+#
+# Se lee de la variable de entorno CDIAC_TOKEN o del archivo local.
 ENV_TOKEN = "CDIAC_TOKEN"
-ARCHIVO_TOKEN = "config/cdiac_token.txt"
+ARCHIVO_TOKEN = "config/cdiac_credenciales.txt"
+ARCHIVO_TOKEN_VIEJO = "config/cdiac_token.txt"   # nombre anterior
 ENV_USUARIO, ENV_CLAVE = "CDIAC_USUARIO", "CDIAC_CLAVE"
 
 
@@ -120,11 +130,15 @@ def obtener_token() -> str:
     if token:
         return token
 
-    ruta = raiz_proyecto() / ARCHIVO_TOKEN
-    if ruta.exists():
-        token = ruta.read_text(encoding="utf-8").strip()
-        if token:
-            return token
+    for nombre in (ARCHIVO_TOKEN, ARCHIVO_TOKEN_VIEJO):
+        ruta = raiz_proyecto() / nombre
+        if ruta.exists():
+            token = ruta.read_text(encoding="utf-8").strip()
+            if token:
+                if nombre == ARCHIVO_TOKEN_VIEJO:
+                    print(f"  aviso: {nombre} quedo con el nombre anterior; "
+                          f"conviene renombrarlo a {ARCHIVO_TOKEN}")
+                return token
 
     usuario = os.environ.get(ENV_USUARIO, "").strip()
     clave = os.environ.get(ENV_CLAVE, "").strip()
