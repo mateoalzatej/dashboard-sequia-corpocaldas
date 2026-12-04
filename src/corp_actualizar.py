@@ -176,22 +176,60 @@ def revisar_silencios() -> pd.DataFrame:
     return pd.DataFrame(filas)
 
 
+def _redactar(fila: pd.Series) -> tuple[str, str]:
+    """Pone el valor de un indicador en palabras que no se puedan malleer.
+
+    El numero solo es ambiguo: un DSL_pct de 96.3 se lee como 96 dias si no
+    dice que es un percentil. Por eso cada indicador trae su lectura y, al
+    lado, el dato bruto del que sale.
+
+    Args:
+        fila: renglon del resumen, con indicador, valor, valor_bruto y media.
+
+    Returns:
+        Par (lectura del indicador, contexto entre parentesis).
+    """
+    ind, v = fila["indicador"], fila["valor"]
+    bruto, media = fila["valor_bruto"], fila["media_cal"]
+
+    if ind == "SPI":
+        lectura = f"SPI {v:+.2f}"
+        contexto = f"{bruto:.1f} mm en la ventana, media historica {media:.1f}"
+    elif ind == "DSL_pct":
+        lectura = f"percentil {v:.1f}"
+        contexto = (f"{bruto:.0f} dias secos, media historica {media:.1f}")
+    elif ind == "DSL_anom":
+        lectura = f"{v:+.1f} dias secos de mas"
+        contexto = (f"{bruto:.0f} dias secos, media historica {media:.1f}")
+    else:
+        lectura = f"{v:+.2f} {fila['unidad']}"
+        contexto = f"bruto {bruto:.1f} {fila['unidad_bruto']}"
+    return lectura, contexto
+
+
 def resumen_indicadores() -> pd.DataFrame:
     """Ultimo corte calculable de cada cuenca, por indicador.
 
     Returns:
-        DataFrame con el valor publicable mas reciente de cada indicador.
+        DataFrame con el valor publicable mas reciente de cada indicador,
+        acompanado del dato bruto y la media de la climatologia para que el
+        numero no quede solo.
     """
     filas = []
     for ruta in sorted((RAIZ / "salidas").glob("indicadores_*_operacion.csv")):
         df = pd.read_csv(ruta, parse_dates=["fecha_corte"])
         df = df[(df["tipo"] == "areal") & df["valor"].notna()]
         for (cuenca, ind), g in df.groupby(["cuenca", "indicador"]):
-            ultima = g.sort_values("fecha_corte").iloc[-1]
+            u = g.sort_values("fecha_corte").iloc[-1]
             filas.append({"cuenca": cuenca, "indicador": ind,
-                          "fecha_corte": ultima["fecha_corte"].date(),
-                          "valor": round(float(ultima["valor"]), 2),
-                          "unidad": ultima["unidad"]})
+                          "fecha_corte": u["fecha_corte"].date(),
+                          "valor": round(float(u["valor"]), 2),
+                          "unidad": u["unidad"],
+                          "valor_bruto": float(u["valor_bruto"]),
+                          "unidad_bruto": u["unidad_bruto"],
+                          "media_cal": float(u["media_cal"]),
+                          "n_validos": int(u["n_validos"]),
+                          "n_anios_cal": int(u["n_anios_cal"])})
     return pd.DataFrame(filas)
 
 
@@ -260,8 +298,11 @@ def main() -> int:
         log.warning("  No hay ningun indicador calculable en este momento.")
     else:
         for _, f in resumen.iterrows():
-            log.info("  %-10s %-10s %s  %+8.2f  %s", f["cuenca"],
-                     f["indicador"], f["fecha_corte"], f["valor"], f["unidad"])
+            lectura, contexto = _redactar(f)
+            log.info("  %-9s %-9s %s   %-24s (%s; %d de 30 dias con dato, "
+                     "%d anios)", f["cuenca"], f["indicador"],
+                     f["fecha_corte"], lectura, contexto,
+                     f["n_validos"], f["n_anios_cal"])
 
     _anotar_historial(resultados, bitacora)
 
