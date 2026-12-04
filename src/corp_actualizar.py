@@ -1,0 +1,278 @@
+"""
+corp_actualizar.py
+------------------
+Punto de entrada unico de la actualizacion semanal: descarga del CDIAC,
+descarga del ENSO, calculo de indicadores y bitacora.
+
+El CDIAC actualiza los jueves, asi que la corrida natural es los viernes. No
+hace falta decirle fechas: cada serie sigue desde el ultimo dato que tenga en
+disco hasta ayer.
+
+Los tres pasos estan aislados. Si falla la descarga del ENSO, igual se
+calculan los indicadores con lo que haya; si falla la del CDIAC, se calculan
+con los datos de la semana pasada y la bitacora lo dice. Lo que nunca pasa es
+que un paso roto deje el resultado anterior pisado a medias: cada modulo
+escribe su archivo completo o no lo toca.
+
+Ademas revisa cuanto lleva callada cada estacion activa. Una estacion muda no
+rompe nada -el indicador sale como no calculable- pero si nadie mira la
+bitacora, puede pasar meses asi. Eso ya ocurrio dos veces en este proyecto.
+
+Salidas:
+  salidas/bitacora/actualizacion_<fecha>.log   detalle de la corrida
+  salidas/bitacora/historial.csv               un renglon por corrida
+
+Codigo de salida: 0 si todo salio bien, 1 si algun paso fallo. Sirve para que
+el programador de tareas de Windows avise.
+
+Proyecto : Corpocaldas - INSPIRAGUA
+Linea    : sequia / dashboard
+Autor    : Mateo
+Fecha    : 2026-12-04
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import time
+import traceback
+from datetime import date, datetime
+from pathlib import Path
+
+import pandas as pd
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ / "src" / "descarga"))
+sys.path.insert(0, str(RAIZ / "src" / "sequia"))
+
+# ── Configuracion (editar aqui) ────────────────────────────────────────────
+# Dias sin reportar a partir de los cuales se avisa. 20 dias son dos cortes
+# seguidos perdidos, que es cuando deja de ser un bache y empieza a ser una
+# estacion caida.
+DIAS_AVISO_SILENCIO: int = 20
+
+# Pasos a correr. Se pueden apagar para probar uno solo.
+DESCARGAR_CDIAC: bool = True
+DESCARGAR_ENSO: bool = True
+CALCULAR: bool = True
+
+log = logging.getLogger("actualizar")
+
+
+def _preparar_bitacora() -> Path:
+    """Deja el log escribiendo a archivo y a pantalla a la vez.
+
+    Returns:
+        Ruta del archivo de bitacora de esta corrida.
+    """
+    carpeta = RAIZ / "salidas" / "bitacora"
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta = carpeta / f"actualizacion_{datetime.now():%Y%m%d_%H%M}.log"
+
+    log.setLevel(logging.INFO)
+    log.handlers.clear()
+    formato = logging.Formatter("%(asctime)s  %(message)s", "%H:%M:%S")
+    for h in (logging.FileHandler(ruta, encoding="utf-8"),
+              logging.StreamHandler(sys.stdout)):
+        h.setFormatter(formato)
+        log.addHandler(h)
+    return ruta
+
+
+class _Captura:
+    """Redirige los print() de los modulos hacia la bitacora.
+
+    Los tres modulos informan con print(). En vez de reescribirlos para que
+    usen logging, se capturan aqui: asi siguen siendo comodos de correr a mano
+    y la corrida automatica igual queda registrada.
+    """
+
+    def __init__(self) -> None:
+        self._resto = ""
+
+    def write(self, texto: str) -> None:
+        self._resto += texto
+        while "\n" in self._resto:
+            linea, self._resto = self._resto.split("\n", 1)
+            if linea.strip():
+                log.info("    %s", linea.rstrip())
+
+    def flush(self) -> None:
+        if self._resto.strip():
+            log.info("    %s", self._resto.rstrip())
+        self._resto = ""
+
+
+def _paso(nombre: str, funcion) -> tuple[bool, float, str]:
+    """Corre un paso aislando su error.
+
+    Args:
+        nombre: etiqueta para la bitacora.
+        funcion: callable sin argumentos.
+
+    Returns:
+        Terna (salio bien, segundos, mensaje de error si lo hubo).
+    """
+    log.info("")
+    log.info("=" * 70)
+    log.info("PASO: %s", nombre)
+    log.info("=" * 70)
+    t0 = time.time()
+    salida, previo = _Captura(), sys.stdout
+    try:
+        sys.stdout = salida
+        funcion()
+        sys.stdout = previo
+        salida.flush()
+        seg = time.time() - t0
+        log.info("  -> %s terminado en %.1f s", nombre, seg)
+        return True, seg, ""
+    except Exception as e:
+        sys.stdout = previo
+        salida.flush()
+        seg = time.time() - t0
+        log.error("  -> %s FALLO tras %.1f s: %s", nombre, seg, e)
+        for linea in traceback.format_exc().splitlines():
+            log.error("     %s", linea)
+        return False, seg, f"{type(e).__name__}: {e}"
+
+
+def revisar_silencios() -> pd.DataFrame:
+    """Mira cuanto lleva sin reportar cada estacion activa.
+
+    Returns:
+        DataFrame con cuenca, estacion, variable, ultimo dato y dias callada.
+        Vacio si no hay estaciones activas con archivo en disco.
+    """
+    inv = pd.read_csv(RAIZ / "data" / "estaciones" / "estaciones_simac.csv",
+                      dtype={"station_sk": "Int64"})
+    activas = inv[inv["activa"].astype(str).str.strip().str.lower() == "si"]
+
+    filas = []
+    for _, f in activas.iterrows():
+        ruta = (RAIZ / "data" / "processed"
+                / f"diario_{int(f['station_sk'])}_{f['variable']}.csv")
+        if not ruta.exists():
+            filas.append({"cuenca": f["cuenca"], "estacion": f["nombre"],
+                          "variable": f["variable"], "ultimo_dato": None,
+                          "dias_callada": None, "estado": "sin archivo"})
+            continue
+        s = pd.read_csv(ruta, parse_dates=["fecha"], index_col="fecha")
+        s = s[f["variable"]].dropna()
+        if s.empty:
+            filas.append({"cuenca": f["cuenca"], "estacion": f["nombre"],
+                          "variable": f["variable"], "ultimo_dato": None,
+                          "dias_callada": None, "estado": "sin datos validos"})
+            continue
+        ultimo = s.index.max().date()
+        dias = (date.today() - ultimo).days
+        filas.append({
+            "cuenca": f["cuenca"], "estacion": f["nombre"],
+            "variable": f["variable"], "ultimo_dato": ultimo.isoformat(),
+            "dias_callada": dias,
+            "estado": "AVISO" if dias >= DIAS_AVISO_SILENCIO else "al dia",
+        })
+    return pd.DataFrame(filas)
+
+
+def resumen_indicadores() -> pd.DataFrame:
+    """Ultimo corte calculable de cada cuenca, por indicador.
+
+    Returns:
+        DataFrame con el valor publicable mas reciente de cada indicador.
+    """
+    filas = []
+    for ruta in sorted((RAIZ / "salidas").glob("indicadores_*_operacion.csv")):
+        df = pd.read_csv(ruta, parse_dates=["fecha_corte"])
+        df = df[(df["tipo"] == "areal") & df["valor"].notna()]
+        for (cuenca, ind), g in df.groupby(["cuenca", "indicador"]):
+            ultima = g.sort_values("fecha_corte").iloc[-1]
+            filas.append({"cuenca": cuenca, "indicador": ind,
+                          "fecha_corte": ultima["fecha_corte"].date(),
+                          "valor": round(float(ultima["valor"]), 2),
+                          "unidad": ultima["unidad"]})
+    return pd.DataFrame(filas)
+
+
+def _anotar_historial(resultados: dict, bitacora: Path) -> None:
+    """Agrega un renglon al historial de corridas."""
+    ruta = RAIZ / "salidas" / "bitacora" / "historial.csv"
+    fila = {"fecha": datetime.now().isoformat(timespec="seconds"),
+            "bitacora": bitacora.name}
+    for nombre, (ok, seg, err) in resultados.items():
+        fila[f"{nombre}_ok"] = ok
+        fila[f"{nombre}_seg"] = round(seg, 1)
+        fila[f"{nombre}_error"] = err
+    df = pd.DataFrame([fila])
+    if ruta.exists():
+        df = pd.concat([pd.read_csv(ruta), df], ignore_index=True)
+    df.to_csv(ruta, index=False)
+
+
+def main() -> int:
+    """Corre la actualizacion completa.
+
+    Returns:
+        0 si todos los pasos pedidos salieron bien, 1 si alguno fallo.
+    """
+    bitacora = _preparar_bitacora()
+    log.info("Actualizacion del %s",
+             datetime.now().strftime("%Y-%m-%d %H:%M"))
+    log.info("Bitacora: %s", bitacora)
+
+    resultados: dict[str, tuple[bool, float, str]] = {}
+
+    if DESCARGAR_CDIAC:
+        import corp_cdiac
+        resultados["cdiac"] = _paso("descarga CDIAC", corp_cdiac.main)
+    if DESCARGAR_ENSO:
+        import corp_enso
+        resultados["enso"] = _paso("descarga ONI/RONI", corp_enso.main)
+    if CALCULAR:
+        import corp_indicadores
+        resultados["indicadores"] = _paso("calculo de indicadores",
+                                          corp_indicadores.main)
+
+    log.info("")
+    log.info("=" * 70)
+    log.info("ESTADO DE LAS ESTACIONES ACTIVAS")
+    log.info("=" * 70)
+    silencios = revisar_silencios()
+    for _, f in silencios.iterrows():
+        marca = "  <== AVISO" if f["estado"] == "AVISO" else ""
+        log.info("  %-10s %-32s %-14s ultimo %s, %s dias%s",
+                 f["cuenca"], str(f["estacion"])[:32], f["variable"],
+                 f["ultimo_dato"] or "nunca",
+                 f["dias_callada"] if f["dias_callada"] is not None else "?",
+                 marca)
+    avisos = silencios[silencios["estado"] == "AVISO"]
+    if not avisos.empty:
+        log.warning("  %d estacion(es) llevan %d dias o mas sin reportar. "
+                    "Reportar al SIMAC.", len(avisos), DIAS_AVISO_SILENCIO)
+
+    log.info("")
+    log.info("=" * 70)
+    log.info("ULTIMO VALOR PUBLICABLE POR CUENCA")
+    log.info("=" * 70)
+    resumen = resumen_indicadores()
+    if resumen.empty:
+        log.warning("  No hay ningun indicador calculable en este momento.")
+    else:
+        for _, f in resumen.iterrows():
+            log.info("  %-10s %-10s %s  %+8.2f  %s", f["cuenca"],
+                     f["indicador"], f["fecha_corte"], f["valor"], f["unidad"])
+
+    _anotar_historial(resultados, bitacora)
+
+    fallos = [n for n, (ok, _, _) in resultados.items() if not ok]
+    log.info("")
+    if fallos:
+        log.error("TERMINO CON FALLOS en: %s", ", ".join(fallos))
+        return 1
+    log.info("Actualizacion completa sin errores.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -16,6 +16,10 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 
+# ── Bitácora de las corridas: estado local, no del repositorio ─────────────
+salidas/bitacora/*
+!salidas/bitacora/.gitkeep
+
 # ── Python ─────────────────────────────────────────────────────────────────
 .venv/
 __pycache__/

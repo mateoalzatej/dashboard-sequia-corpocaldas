@@ -39,15 +39,19 @@ import pandas as pd
 # Rango de descarga. None en FECHA_INICIO significa "seguir desde el ultimo
 # dato que ya haya en data/raw/"; None en FECHA_FIN significa "hasta ayer".
 # Se usa ayer y no hoy porque el dia en curso siempre esta incompleto.
-# Arranca en una fecha reciente a proposito: el SPI solo necesita la ventana
-# de 30 dias que termina en el corte, porque la calibracion sale del historico
-# del IDEAM que ya esta en data/historico/. Poner None aqui hace que baje toda
-# la serie desde inicio_operacion, que en Neira - Hogares Juveniles son 14 anos
-# (cerca de 1.5 millones de registros de cinco minutos); eso solo hace falta
-# para el analisis de sesgo entre la climatologia del IDEAM y las estaciones
-# del SIMAC.
-FECHA_INICIO: str | None = "2026-10-01"
+# Con None, cada serie sigue desde el ultimo dato que ya tenga en disco. Si no
+# hay nada en disco todavia, arranca DIAS_HISTORIA_INICIAL dias atras, no desde
+# que se instalo la estacion: el SPI solo necesita la ventana de 30 dias que
+# termina en el corte, porque la calibracion sale del historico del IDEAM.
+# Para bajar la serie larga -el analisis de sesgo entre la climatologia del
+# IDEAM y las estaciones del SIMAC- se pone una fecha explicita aqui.
+FECHA_INICIO: str | None = None
 FECHA_FIN: str | None = None           # None = hasta ayer
+
+# Cuanta historia traer la primera vez, cuando data/raw/ esta vacio. 400 dias
+# alcanzan para un ano largo de cortes sin pedir 14 anos de registros de cinco
+# minutos.
+DIAS_HISTORIA_INICIAL: int = 400
 
 # Cuencas a procesar y si se incluyen las filas marcadas activa=no.
 CUENCAS: tuple[str, ...] = ("qgrande", "tapias")
@@ -403,7 +407,10 @@ def _rango(fila: pd.Series, ruta_raw: Path) -> tuple[date, date] | None:
         if ultimo is not None:
             inicio = ultimo                      # se repite el ultimo dia:
         else:                                    # pudo quedar incompleto
-            inicio = date.fromisoformat(str(fila["inicio_operacion"]))
+            # primera vez: se acota la historia, pero nunca antes de que la
+            # estacion existiera
+            arranque = date.fromisoformat(str(fila["inicio_operacion"]))
+            inicio = max(arranque, fin - timedelta(days=DIAS_HISTORIA_INICIAL))
     return None if inicio > fin else (inicio, fin)
 
 

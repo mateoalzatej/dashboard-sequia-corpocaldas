@@ -35,19 +35,40 @@ estación.
 Entorno: el venv de CORPOCALDAS (`CORPOCALDAS/.venv`). Dependencias en
 `requirements.txt`; la descarga usa `urllib` de la librería estándar.
 
-```bash
-# 1. pegar el token del CDIAC en config/cdiac_token.txt (una línea)
-#    el archivo está en .gitignore y no se sube nunca
+Primero, pegar el token del CDIAC en `config/cdiac_token.txt`, en una sola
+línea. Ese archivo está en el `.gitignore` y no se sube nunca.
 
+Después, todo en un comando:
+
+```bash
+python src/corp_actualizar.py
+```
+
+Encadena los tres pasos, deja bitácora en `salidas/bitacora/` y avisa si alguna
+estación lleva dos cortes o más sin reportar. Devuelve 0 si todo salió bien y 1
+si algún paso falló.
+
+En Windows, `actualizar.bat` hace lo mismo usando el venv sin tener que
+activarlo, y su encabezado trae el comando `schtasks` para programarlo. El
+CDIAC actualiza los **jueves**, así que la corrida natural es los viernes.
+
+Los pasos también se pueden correr sueltos:
+
+```bash
 python src/descarga/corp_cdiac.py        # CDIAC -> data/raw/ y data/processed/
 python src/descarga/corp_enso.py         # NOAA  -> data/enso/oni_roni.csv
 python src/sequia/corp_indicadores.py    # cálculo -> salidas/
 ```
 
 Los tres son idempotentes: se pueden volver a correr sin duplicar nada.
-`corp_cdiac.py` acumula en `data/raw/` y de la segunda corrida en adelante
-—con `FECHA_INICIO = None`— sigue desde el último dato que tenga en disco hasta
-ayer, así que resuelve solo el desfase de la actualización semanal del CDIAC.
+`corp_cdiac.py` acumula en `data/raw/` y sigue desde el último dato que tenga
+en disco hasta ayer, así que resuelve solo el desfase de la actualización
+semanal del CDIAC. La primera vez, con `data/raw/` vacío, trae 400 días de
+historia, no la serie completa desde que se instaló cada estación.
+
+Los tres pasos están aislados: si falla la descarga del ENSO, igual se calculan
+los indicadores con lo que haya, y la bitácora registra cuál falló y por qué.
+Está verificado, no solo documentado.
 
 **Toda la configuración va en código o en YAML, nunca en argumentos de
 terminal.** Los parámetros metodológicos —periodo de calibración, largo de
@@ -67,6 +88,7 @@ data/
   raw/           5 minutos como los entrega el CDIAC (no versionado)
   processed/     diarios agregados (no versionado)
 src/
+  corp_actualizar.py   orquestador de la corrida semanal
   descarga/      corp_cdiac.py, corp_enso.py
   sequia/        corp_ventanas.py (núcleo), corp_thiessen.py,
                  corp_config.py, corp_indicadores.py
