@@ -148,6 +148,90 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
     return "".join(partes)
 
 
+def _barras_agrupadas(etiquetas: list[tuple[str, str]], series: list[dict],
+                      alto: int = 200, ancho_grupo: int = 64,
+                      bandas: tuple[float, float] | None = None) -> str:
+    """Dibuja dos o mas series de barras lado a lado por categoria.
+
+    Se usa para el ONI y el RONI, que comparten eje y hay que leer juntos.
+
+    Args:
+        etiquetas: por grupo, (linea de arriba, linea de abajo). Para el ENSO
+            son la temporada de tres meses y el ano.
+        series: lista de {nombre, color, valores, titulos}.
+        alto: alto del area de dibujo en px.
+        ancho_grupo: ancho de cada grupo de barras.
+        bandas: umbrales (positivo, negativo) a sombrear de fondo. Para el
+            ENSO son +0.5 y -0.5, que separan Nino y Nina de lo neutral.
+
+    Returns:
+        El elemento <svg> como texto, con su leyenda.
+    """
+    n = len(etiquetas)
+    ancho = max(n * ancho_grupo, 80)
+    todos = [v for s in series for v in s["valores"] if v is not None]
+    if not todos:
+        return '<p class="vacio">Sin datos para graficar.</p>'
+
+    vmax, vmin = max(todos + [0.0]), min(todos + [0.0])
+    margen = (vmax - vmin) * 0.16 or 1
+    vmax, vmin = vmax + margen, vmin - margen
+
+    def y(v: float) -> float:
+        return alto - (v - vmin) / (vmax - vmin) * alto
+
+    p = [f'<svg viewBox="0 0 {ancho} {alto + 40}" class="gr" '
+         f'preserveAspectRatio="xMidYMid meet" role="img">']
+
+    if bandas:
+        alto_pos, bajo_neg = bandas
+        yb = y(alto_pos)
+        if yb > 0:
+            p.append(f'<rect x="0" y="0" width="{ancho}" height="{yb:.1f}" '
+                     f'fill="#fef2f2"/>')
+        yn = y(bajo_neg)
+        if yn < alto:
+            p.append(f'<rect x="0" y="{yn:.1f}" width="{ancho}" '
+                     f'height="{alto - yn:.1f}" fill="#eff6ff"/>')
+        for v, txt in ((alto_pos, "El Niño +0.5"), (bajo_neg, "La Niña −0.5")):
+            p.append(f'<line x1="0" y1="{y(v):.1f}" x2="{ancho}" '
+                     f'y2="{y(v):.1f}" class="umbral"/>')
+            p.append(f'<text x="4" y="{y(v) - 3:.1f}" class="umbral-t" '
+                     f'text-anchor="start">{txt}</text>')
+
+    y0 = y(0)
+    p.append(f'<line x1="0" y1="{y0:.1f}" x2="{ancho}" y2="{y0:.1f}" class="eje"/>')
+
+    k = len(series)
+    bw = ancho_grupo * 0.74 / k
+    for i, (arriba, abajo) in enumerate(etiquetas):
+        base = i * ancho_grupo + ancho_grupo * 0.13
+        for j, serie in enumerate(series):
+            v = serie["valores"][i]
+            if v is None:
+                continue
+            x = base + j * bw
+            yv = y(v)
+            top, h = (yv, y0 - yv) if v >= 0 else (y0, yv - y0)
+            p.append(f'<rect x="{x:.1f}" y="{top:.1f}" width="{bw * 0.86:.1f}" '
+                     f'height="{max(h, 1.5):.1f}" fill="{serie["color"]}" rx="1.5">'
+                     f'<title>{html.escape(serie["titulos"][i])}</title></rect>')
+            ty = top - 4 if v >= 0 else top + h + 11
+            p.append(f'<text x="{x + bw * 0.43:.1f}" y="{ty:.1f}" class="val2">'
+                     f'{v:+.1f}</text>')
+        cx = i * ancho_grupo + ancho_grupo / 2
+        p.append(f'<text x="{cx:.1f}" y="{alto + 15:.1f}" class="et">'
+                 f'{html.escape(arriba)}</text>')
+        p.append(f'<text x="{cx:.1f}" y="{alto + 28:.1f}" class="et2">'
+                 f'{html.escape(abajo)}</text>')
+    p.append("</svg>")
+
+    leyenda = "".join(
+        f'<span class="ll"><i style="background:{s["color"]}"></i>'
+        f'{html.escape(s["nombre"])}</span>' for s in series)
+    return "".join(p) + f'<p class="leyenda">{leyenda}</p>'
+
+
 # ── Lectura de lo que dejo el calculo ──────────────────────────────────────
 def _indicadores(cuenca_id: str) -> pd.DataFrame:
     """Lee los indicadores arealmente publicables de una cuenca.
@@ -228,7 +312,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
     v, cal = cfg["ventanas"], cfg["calibracion"]
     df = _indicadores(cuenca_id)
 
-    cab = (f'<h2>{html.escape(nombre)}</h2>'
+    cab = (f'<h2>Indicadores {html.escape(nombre)}</h2>'
            f'<p class="sub">Ventana de {v["dias"]} días · cortes el '
            f'{", ".join(str(d) for d in v["cortes_dias_mes"])} de cada mes · '
            f'climatología {cal["anios"][0]}–{cal["anios"][1]} '
@@ -351,14 +435,15 @@ def _panel_cuenca(cuenca_id: str) -> str:
 {cab}
 {aviso}
 <div class="tarjetas">{"".join(tarjetas)}</div>
-<div class="graficos">
-  <div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True)}
-    <p class="leyenda">Escala de la OMM. Negativo es déficit de lluvia.</p></div>
-  <div class="g"><h3>Días sin lluvia en la ventana</h3>
-    {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}")}
-    <p class="leyenda"><span class="lm"></span> media histórica del mismo
-      corte en {cal["anios"][0]}–{cal["anios"][1]}</p></div>
-</div>
+<div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True,
+   ancho_barra=38)}
+  <p class="leyenda">Escala de la OMM. Negativo es déficit de lluvia.</p></div>
+<div class="g"><h3>Días sin lluvia en la ventana</h3>
+  {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}",
+           ancho_barra=38)}
+  <p class="leyenda"><span class="lm"></span> media histórica del mismo
+    corte en {cal["anios"][0]}–{cal["anios"][1]}</p></div>
+{_panel_ssi(cuenca_id)}
 {pie_sin}
 <details><summary>Estaciones y pesos de Thiessen</summary>
   <div class="dos">
@@ -372,48 +457,107 @@ def _panel_cuenca(cuenca_id: str) -> str:
 </section>"""
 
 
+def _panel_ssi(cuenca_id: str) -> str:
+    """Recuadro del SSI para las cuencas que tienen estacion de caudal.
+
+    Se dibuja aunque no haya valores: el indice esta previsto para esta
+    cuenca y conviene que el tablero diga por que todavia no sale, en vez de
+    dejar un hueco que se lee como que no hace falta.
+
+    Args:
+        cuenca_id: identificador de la cuenca.
+
+    Returns:
+        El bloque HTML, o vacio si la cuenca no tiene estacion de caudal.
+    """
+    inv = pd.read_csv(RAIZ / "data" / "estaciones" / "estaciones_simac.csv")
+    hay = inv[(inv["cuenca"] == cuenca_id)
+              & (inv["variable"].isin(["caudal", "nivel"]))]
+    if hay.empty:
+        return ""
+    return """<div class="g pendiente"><h3>SSI de 30 días</h3>
+<p>Todavía no se calcula. El CDIAC entrega el nivel del río, no el caudal:
+su columna «caudal» es el mismo nivel dividido por cien. Para derivarlo hace
+falta la curva de gastos de la estación, que el SIMAC está revisando, y
+transponer la serie histórica de La Paila hasta este punto.</p>
+<p class="min">Además, desde el 24 de noviembre de 2026 el limnímetro emite
+un valor espurio en la mayoría de sus lecturas.</p></div>"""
+
+
 def _panel_enso() -> str:
-    """Bloque del ENSO, comun a las dos cuencas."""
+    """Bloque del ENSO: va arriba y ocupa el ancho de las dos columnas.
+
+    El ONI y el RONI son regionales, iguales para las dos cuencas, asi que
+    no tiene sentido repetirlos en cada columna.
+
+    El eje va por temporada de tres meses, que es la unidad en que el CPC los
+    publica: cada valor es un promedio movil trimestral, no un dato mensual.
+    """
     df = _enso()
     if df.empty:
         return ""
     u = df.iloc[-1]
-    def color(v: float) -> str:
-        if v >= 1.5:
-            return "#dc2626"
-        if v >= 0.5:
-            return "#f97316"
-        if v <= -1.5:
-            return "#1d4ed8"
-        if v <= -0.5:
-            return "#3b82f6"
-        return "#cbd5e1"
 
-    datos = [{"etiqueta": f'{f["fecha_central"]:%b %y}',
-              "valor": float(f["oni"]), "color": color(float(f["oni"])),
-              "titulo": f'{f["temporada"]} {int(f["anio"])}: '
-                        f'ONI {f["oni"]:+.2f}, RONI {f["roni"]:+.2f}'}
-             for _, f in df.iterrows()]
+    etiquetas = [(str(f["temporada"]), str(int(f["anio"])))
+                 for _, f in df.iterrows()]
+    titulos = [f'{f["temporada"]} {int(f["anio"])} — ONI {f["oni"]:+.2f}, '
+               f'RONI {f["roni"]:+.2f}' for _, f in df.iterrows()]
+    series = [
+        {"nombre": "ONI", "color": "#0f766e",
+         "valores": [float(v) for v in df["oni"]], "titulos": titulos},
+        {"nombre": "RONI", "color": "#f59e0b",
+         "valores": [float(v) for v in df["roni"]], "titulos": titulos},
+    ]
 
     fase = ("El Niño" if u["oni"] >= 0.5 else
             "La Niña" if u["oni"] <= -0.5 else "Neutral")
-    return f"""<section class="cuenca enso">
+    col = ("#dc2626" if u["oni"] >= 1.5 else "#f97316" if u["oni"] >= 0.5
+           else "#1d4ed8" if u["oni"] <= -1.5 else "#3b82f6"
+           if u["oni"] <= -0.5 else "#cbd5e1")
+
+    return f"""<section class="cuenca ancho">
 <h2>El Niño / La Niña</h2>
-<p class="sub">Índices del Niño 3.4 publicados por el Climate Prediction
-Center de la NOAA. Son regionales: valen para las dos cuencas.</p>
+<p class="sub">Índices del Niño 3.4 del Climate Prediction Center de la NOAA.
+Son regionales: valen igual para las dos cuencas. Cada valor es el promedio de
+una temporada de tres meses, no de un mes.</p>
 <div class="tarjetas">
 {_tarjeta("ONI", f'{u["oni"]:+.2f}',
           f'{fase}<br><span class="min">temporada {u["temporada"]} '
-          f'{int(u["anio"])}</span>', color(float(u["oni"])))}
+          f'{int(u["anio"])}</span>', col)}
 {_tarjeta("RONI", f'{u["roni"]:+.2f}',
           f'ONI relativo<br><span class="min">temporada {u["temporada"]} '
-          f'{int(u["anio"])}</span>', color(float(u["roni"])))}
+          f'{int(u["anio"])}</span>', col)}
 </div>
-<div class="graficos"><div class="g g-ancho"><h3>ONI, últimas temporadas</h3>
-{_barras(datos, ancho_barra=40)}
-<p class="leyenda">Cada temporada es un promedio móvil de tres meses.
-Sobre +0.5 es El Niño; bajo −0.5, La Niña.</p></div></div>
+<div class="g"><h3>ONI y RONI por temporada</h3>
+{_barras_agrupadas(etiquetas, series, bandas=(0.5, -0.5))}</div>
 </section>"""
+
+
+def _logos() -> str:
+    """Incrusta los logos de dashboard/logos/ en el encabezado.
+
+    Van embebidos en base64 y no como rutas, para que el HTML siga abriendo
+    con doble clic desde cualquier carpeta aunque se mueva solo.
+
+    Returns:
+        El bloque HTML de los logos, o vacio si no hay ninguno.
+    """
+    import base64
+    import mimetypes
+
+    carpeta = RAIZ / "dashboard" / "logos"
+    if not carpeta.exists():
+        return ""
+    archivos = sorted(p for p in carpeta.iterdir()
+                      if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".svg",
+                                              ".webp"))
+    piezas = []
+    for p in archivos:
+        tipo = mimetypes.guess_type(p.name)[0] or "image/png"
+        b64 = base64.b64encode(p.read_bytes()).decode("ascii")
+        piezas.append(f'<img src="data:{tipo};base64,{b64}" '
+                      f'alt="{html.escape(p.stem)}">')
+    return f'<div class="logos">{"".join(piezas)}</div>' if piezas else ""
 
 
 ESTILO = """
@@ -422,13 +566,18 @@ ESTILO = """
 *{box-sizing:border-box}
 body{margin:0;background:var(--fondo);color:var(--tinta);
      font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-.envoltura{max-width:1080px;margin:0 auto;padding:28px 16px 60px}
+.envoltura{max-width:1240px;margin:0 auto;padding:28px 16px 60px}
 header.top{border-bottom:3px solid var(--acento);padding-bottom:14px;
-           margin-bottom:26px}
+           margin-bottom:22px;display:flex;align-items:center;gap:18px}
+.logos{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.logos img{height:52px;width:auto;display:block}
 header.top h1{margin:0 0 4px;font-size:25px;letter-spacing:-.02em}
 header.top .sub{margin:0;color:var(--suave);font-size:13.5px}
+.columnas{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
 .cuenca{background:var(--papel);border:1px solid var(--linea);border-radius:10px;
-        padding:20px 22px;margin-bottom:22px}
+        padding:18px 20px;margin-bottom:20px}
+.cuenca.ancho{margin-bottom:20px}
+.columnas .cuenca{margin-bottom:0}
 .cuenca h2{margin:0 0 3px;font-size:19px}
 .cuenca .sub{margin:0 0 16px;color:var(--suave);font-size:13px}
 .tarjetas{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px}
@@ -439,15 +588,23 @@ header.top .sub{margin:0;color:var(--suave);font-size:13.5px}
 .tar-v{font-size:29px;font-weight:650;letter-spacing:-.02em;margin:2px 0 3px}
 .tar-p{font-size:13px;color:var(--suave)}
 .min{font-size:11.5px}
-.graficos{display:flex;gap:22px;flex-wrap:wrap}
-.g{flex:1 1 440px;min-width:0}
-.g-ancho{flex:1 1 100%}
+.g{min-width:0;margin-bottom:18px}
+.g:last-of-type{margin-bottom:0}
 .g h3{margin:0 0 8px;font-size:14px;font-weight:600}
+.g.pendiente{background:var(--fondo);border:1px dashed #cbd5e1;border-radius:8px;
+             padding:12px 14px}
+.g.pendiente p{margin:0 0 6px;font-size:12.5px;color:var(--suave)}
+.g.pendiente p:last-child{margin-bottom:0}
 .gr{width:100%;height:auto;overflow:visible}
 .eje{stroke:#94a3b8;stroke-width:1}
 .media{fill:none;stroke:#0f766e;stroke-width:2;stroke-dasharray:5 3}
 text{text-anchor:middle;font-family:inherit}
 .val{font-size:10.5px;fill:#334155;font-weight:600}
+.val2{font-size:9px;fill:#475569;font-weight:600}
+.umbral{stroke:#cbd5e1;stroke-width:1;stroke-dasharray:3 3}
+.umbral-t{font-size:8.5px;fill:#94a3b8}
+.ll{display:inline-flex;align-items:center;gap:5px;margin-right:14px}
+.ll i{width:11px;height:11px;border-radius:2px;display:inline-block}
 .nd{font-size:9px;fill:#94a3b8}
 .et{font-size:10px;fill:#475569}
 .et2{font-size:9px;fill:#94a3b8}
@@ -469,7 +626,9 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 footer{color:var(--suave);font-size:12px;border-top:1px solid var(--linea);
        padding-top:14px;margin-top:8px}
 footer code{background:var(--fondo);padding:1px 5px;border-radius:4px}
-@media(max-width:620px){.graficos{gap:14px}.tar-v{font-size:25px}}
+@media(max-width:900px){.columnas{grid-template-columns:1fr}
+  header.top{flex-wrap:wrap;gap:12px}}
+@media(max-width:620px){.tar-v{font-size:25px}.logos img{height:40px}}
 """
 
 
@@ -479,7 +638,8 @@ def construir() -> str:
     Returns:
         El documento como texto, listo para escribir a disco.
     """
-    paneles = "".join(_panel_cuenca(c) for c in CUENCAS) + _panel_enso()
+    columnas = "".join(_panel_cuenca(c) for c in CUENCAS)
+    paneles = f'{_panel_enso()}<div class="columnas">{columnas}</div>' 
     ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
     return f"""<!doctype html>
 <html lang="es">
@@ -492,9 +652,12 @@ def construir() -> str:
 <body>
 <div class="envoltura">
 <header class="top">
-  <h1>Indicadores de sequía — INSPIRAGUA</h1>
-  <p class="sub">Quebrada Grande y río Tapias · Corpocaldas ·
-     generado el {ahora}</p>
+  {_logos()}
+  <div>
+    <h1>Indicadores de sequía — INSPIRAGUA</h1>
+    <p class="sub">Quebrada Grande y río Tapias · Corpocaldas ·
+       generado el {ahora}</p>
+  </div>
 </header>
 {paneles}
 <footer>
