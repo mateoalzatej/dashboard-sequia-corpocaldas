@@ -11,12 +11,22 @@ semana.
 Para cada cuenca, en los cortes del **1, 11 y 21** de cada mes, sobre la
 ventana de **30 días** que termina en el corte:
 
-| Indicador | Qué es | Unidad |
-|---|---|---|
-| `SPI` | lluvia acumulada en la ventana, estandarizada por gamma mixta | adimensional, recortado a ±3.09 |
-| `DSL_pct` | días secos (< 1 mm) de la ventana, como percentil de la climatología | 0–100 |
-| `DSL_anom` | los mismos días secos como anomalía respecto a la media | días |
-| `ONI` / `RONI` | índices del Niño 3.4, del CPC de la NOAA | adimensional |
+| Indicador | Qué es | Unidad | Tablero |
+|---|---|---|---|
+| `SPI` | lluvia acumulada en la ventana, estandarizada por gamma mixta | adimensional, recortado a ±3.09 | **sí** |
+| `DSL_dias` | días sin lluvia (< 1 mm) en la ventana | días | **sí** |
+| `DSL_pct` | esos mismos días secos como percentil de la climatología | 0–100 | respaldo |
+| `DSL_anom` | esos mismos días secos menos la media de la climatología | días | respaldo |
+| `ONI` / `RONI` | índices del Niño 3.4, del CPC de la NOAA | adimensional | **sí** |
+
+La columna `publicar` del CSV marca cuáles van al tablero. `DSL_pct` y
+`DSL_anom` quedan calculados para poder responder si un conteo alto es raro o
+es lo normal del mes; `DSL_anom` además da continuidad con el `anomalia_dias`
+que publicaba el pipeline del 387.
+
+`DSL_dias` es un conteo, así que no depende de la climatología: se publica
+aunque la muestra de calibración sea demasiado corta para el percentil. Es la
+única salida que sobrevive cuando el histórico no alcanza.
 
 El principio es el mismo para todos: el valor del corte se agrega sobre
 `[t−29, t]` y se estandariza contra **la misma ventana calendario** en cada año

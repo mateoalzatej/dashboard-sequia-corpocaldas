@@ -195,6 +195,9 @@ def _redactar(fila: pd.Series) -> tuple[str, str]:
     if ind == "SPI":
         lectura = f"SPI {v:+.2f}"
         contexto = f"{bruto:.1f} mm en la ventana, media historica {media:.1f}"
+    elif ind == "DSL_dias":
+        lectura = f"{v:.0f} dias sin lluvia"
+        contexto = f"media historica {media:.1f}"
     elif ind == "DSL_pct":
         lectura = f"percentil {v:.1f}"
         contexto = (f"{bruto:.0f} dias secos, media historica {media:.1f}")
@@ -207,8 +210,13 @@ def _redactar(fila: pd.Series) -> tuple[str, str]:
     return lectura, contexto
 
 
-def resumen_indicadores() -> pd.DataFrame:
+def resumen_indicadores(solo_tablero: bool = True) -> pd.DataFrame:
     """Ultimo corte calculable de cada cuenca, por indicador.
+
+    Args:
+        solo_tablero: True deja solo los indicadores marcados para publicar
+            (SPI y DSL_dias); False incluye tambien el percentil y la
+            anomalia, que son de respaldo.
 
     Returns:
         DataFrame con el valor publicable mas reciente de cada indicador,
@@ -219,6 +227,8 @@ def resumen_indicadores() -> pd.DataFrame:
     for ruta in sorted((RAIZ / "salidas").glob("indicadores_*_operacion.csv")):
         df = pd.read_csv(ruta, parse_dates=["fecha_corte"])
         df = df[(df["tipo"] == "areal") & df["valor"].notna()]
+        if solo_tablero and "publicar" in df.columns:
+            df = df[df["publicar"].astype(str).str.lower() == "true"]
         for (cuenca, ind), g in df.groupby(["cuenca", "indicador"]):
             u = g.sort_values("fecha_corte").iloc[-1]
             filas.append({"cuenca": cuenca, "indicador": ind,

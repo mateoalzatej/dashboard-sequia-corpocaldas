@@ -7,10 +7,21 @@ escribe el resultado en salidas/.
 Indicadores implementados:
   SPI       suma de la ventana, estandarizada por gamma mixta contra la misma
             ventana calendario en cada ano de la climatologia.
-  DSL_pct   dias secos de la ventana (PPT < 1 mm), expresados como percentil
-            dentro de la muestra de calibracion.
-  DSL_anom  los mismos dias secos como anomalia en dias: valor_bruto menos la
-            media de la climatologia.
+  DSL_dias  dias secos de la ventana (PPT < 1 mm). Es el conteo tal cual, y es
+            lo que va al tablero.
+  DSL_pct   esos mismos dias secos como percentil dentro de la muestra de
+            calibracion.
+  DSL_anom  esos mismos dias secos como anomalia: el conteo menos la media de
+            la climatologia. Se calcula por continuidad con el pipeline del
+            contrato 387, que publicaba anomalia_dias.
+
+La columna 'publicar' marca cual de todos va al tablero: el SPI y DSL_dias.
+DSL_pct y DSL_anom quedan como respaldo, para poder responder si un conteo
+alto es raro o es lo normal del mes.
+
+DSL_dias no necesita la climatologia -es un conteo-, asi que se publica
+aunque la muestra de calibracion sea demasiado corta para el percentil. Es la
+unica salida que sigue disponible cuando el historico no alcanza.
 
 ONI y RONI aparecen en el YAML pero no se calculan aqui: son regionales y los
 produce src/descarga/corp_enso.py.
@@ -63,7 +74,7 @@ DE_OTRO_MODULO = {"ONI": "src/descarga/corp_enso.py",
                   "RONI": "src/descarga/corp_enso.py",
                   "SSI": "pendiente: transposicion de caudales de La Paila"}
 
-COLUMNAS = ["cuenca", "origen", "tipo", "indicador", "fecha_corte",
+COLUMNAS = ["cuenca", "origen", "tipo", "indicador", "publicar", "fecha_corte",
             "valor", "unidad", "valor_bruto", "unidad_bruto", "n_validos",
             "n_anios_cal", "media_cal", "no_calculable"]
 
@@ -109,31 +120,63 @@ def _base(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
     )
 
 
-def _motivo(cfg: dict, df: pd.DataFrame, columna: str) -> np.ndarray:
-    """Explica por que un corte quedo sin valor."""
+def _motivo(cfg: dict, df: pd.DataFrame, columna: str,
+            requiere_clim: bool = True) -> np.ndarray:
+    """Explica por que un corte quedo sin valor.
+
+    Args:
+        cfg: configuracion de la cuenca.
+        df: tabla cruda del nucleo.
+        columna: columna de valores que se esta evaluando.
+        requiere_clim: False para los indicadores que no dependen de la
+            muestra de calibracion, como el conteo de dias secos.
+
+    Returns:
+        Arreglo de textos, vacio donde si hubo valor.
+    """
     minimo = C.min_validos(cfg)
     min_anios = int(cfg["ventanas"]["min_anios_calibracion"])
+    sin_ventana = f"ventana con menos de {minimo} dias con dato"
+    if not requiere_clim:
+        return np.where(df[columna].notna(), "", sin_ventana)
     return np.where(
         df[columna].notna(), "",
-        np.where(df["valor_bruto"].isna(),
-                 f"ventana con menos de {minimo} dias con dato",
+        np.where(df["valor_bruto"].isna(), sin_ventana,
                  np.where(df["n_anios_cal"] < min_anios,
                           f"menos de {min_anios} anios en la climatologia",
                           "muestra de calibracion degenerada")))
 
 
 def _armar(cfg: dict, df: pd.DataFrame, origen: str, tipo: str,
-           indicador: str, unidad: str, unidad_bruto: str,
-           columna: str) -> pd.DataFrame:
-    """Pasa la tabla cruda al formato largo de salida."""
+           indicador: str, unidad: str, unidad_bruto: str, columna: str,
+           publicar: bool = False,
+           requiere_clim: bool = True) -> pd.DataFrame:
+    """Pasa la tabla cruda al formato largo de salida.
+
+    Args:
+        cfg: configuracion de la cuenca.
+        df: tabla cruda del nucleo.
+        origen: etiqueta de la fuente.
+        tipo: "areal" o "estacion".
+        indicador: nombre del indicador.
+        unidad: unidad del valor.
+        unidad_bruto: unidad del valor bruto.
+        columna: columna de df que lleva el valor.
+        publicar: True si este indicador va al tablero.
+        requiere_clim: False si no depende de la muestra de calibracion.
+
+    Returns:
+        Tabla en el formato largo de salida.
+    """
     out = pd.DataFrame({
         "cuenca": cfg["cuenca"]["id"], "origen": origen, "tipo": tipo,
-        "indicador": indicador, "fecha_corte": df["fecha_corte"],
+        "indicador": indicador, "publicar": publicar,
+        "fecha_corte": df["fecha_corte"],
         "valor": df[columna], "unidad": unidad,
         "valor_bruto": df["valor_bruto"], "unidad_bruto": unidad_bruto,
         "n_validos": df["n_validos"], "n_anios_cal": df["n_anios_cal"],
         "media_cal": df["media_cal"],
-        "no_calculable": _motivo(cfg, df, columna),
+        "no_calculable": _motivo(cfg, df, columna, requiere_clim),
     })
     return out[COLUMNAS]
 
@@ -159,16 +202,25 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
         df = _base(cfg, serie_cal, serie_op, como="suma", metodo="gamma")
         if not df.empty:
             partes.append(_armar(cfg, df, origen, tipo, "SPI",
-                                 "adimensional", "mm", "valor"))
+                                 "adimensional", "mm", "valor",
+                                 publicar=True))
 
     if "DSL" in pedidos:
         df = _base(cfg, serie_cal, serie_op, como="secos", metodo="percentil")
         if not df.empty:
+            # El conteo tal cual: lo que va al tablero. No depende de la
+            # climatologia, asi que sobrevive donde el percentil no.
+            dias = df.assign(_dias=df["valor_bruto"])
+            partes.append(_armar(cfg, dias, origen, tipo, "DSL_dias",
+                                 "dias secos", "dias secos", "_dias",
+                                 publicar=True, requiere_clim=False))
+
             partes.append(_armar(cfg, df, origen, tipo, "DSL_pct",
                                  "percentil 0-100", "dias secos", "valor"))
-            # anomalia en dias respecto a la climatologia de esa misma ventana
+
+            # anomalia respecto a la climatologia de esa misma ventana
             anom = df.assign(_anom=df["valor_bruto"] - df["media_cal"])
-            anom.loc[df["valor"].isna(), "_anom"] = np.nan
+            anom.loc[df["media_cal"].isna(), "_anom"] = np.nan
             partes.append(_armar(cfg, anom, origen, tipo, "DSL_anom",
                                  "dias", "dias secos", "_anom"))
 
@@ -257,7 +309,8 @@ def main() -> None:
             print(f"\n  {origen}{marca}")
             for ind, g in df.groupby("indicador", sort=False):
                 ok = g["valor"].notna()
-                print(f"    {ind} ({g['unidad'].iloc[0]}): "
+                sello = " [tablero]" if bool(g["publicar"].iloc[0]) else ""
+                print(f"    {ind} ({g['unidad'].iloc[0]}){sello}: "
                       f"{int(ok.sum())} de {len(g)} cortes")
                 for _, f in g.iterrows():
                     if pd.notna(f["valor"]):
