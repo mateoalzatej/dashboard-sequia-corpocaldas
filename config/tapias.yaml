@@ -58,7 +58,13 @@ ventanas:
   min_anios_calibracion: 25     # años mínimos en la muestra; si no, NaN
 
 # ── Indicadores a calcular ─────────────────────────────────────────────────
-# SSI entra cuando se resuelva la transposición de caudales de La Paila.
+# SSI: bloqueado, y no por la transposición de La Paila como se creía. La
+# columna "caudal" que entrega el CDIAC para la estación Río Tapias no es un
+# caudal: es exactamente redondear(nivel/100, 2), o sea el nivel en metros
+# con otro nombre (verificado el 2026-12-04, 286 de 286 registros). Hace
+# falta la curva de gastos de la estación para convertir nivel en caudal.
+# La variable "nivel" sí tiene registro continuo, así que el dato está;
+# lo que falta es la relación nivel-caudal.
 # SPEI, ETP, ETR, IA y SDI están fuera de alcance por decisión metodológica.
 indicadores: [SPI, DSL, ONI, RONI]
 
