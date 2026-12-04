@@ -11,6 +11,13 @@ numpy>=1.26
 scipy>=1.11
 PyYAML>=6.0
 
+# Thiessen y lectura de los polígonos de cuenca.
+# shapely>=2.1 NO es opcional: corp_thiessen usa voronoi_polygons(ordered=True)
+# y ese argumento apareció en la 2.1. Con la 2.0 el módulo falla al arrancar,
+# que es preferible a que empareje cada polígono con la estación equivocada.
+geopandas>=1.0
+shapely>=2.1
+
 # Solo para las pruebas:
 #   climate_indices  valida el SPI por ventanas contra el SPI-1 del
 #                    contrato 387 (tests/test_corp_ventanas.py)

@@ -347,11 +347,25 @@ def consultar(station_sk: int, variable: str, inicio: date, fin: date,
         return pd.DataFrame(columns=["fecha_hora", variable])
 
     df = pd.concat(trozos, ignore_index=True)
+
+    # Si la respuesta trae registros pero no la columna pedida, df.get()
+    # devuelve None y pandas crearia una columna entera de NaN. Eso es
+    # indistinguible de una estacion caida, y ya nos costo un diagnostico
+    # equivocado: el caudal de Rio Tapias se leyo como "reporte intermitente"
+    # cuando en realidad la columna no era la que creiamos.
+    if variable not in df.columns:
+        raise RuntimeError(
+            f"La API devolvio {len(df)} registros para la estacion "
+            f"{station_sk} pero ninguna columna '{variable}'. Columnas "
+            f"recibidas: {list(df.columns)}. Revisar el nombre de la "
+            f"variable contra getVariablesByStation."
+        )
+
     df["fecha_hora"] = pd.to_datetime(
         df["fecha"].astype(str) + " " + df["tiempo"].astype(str),
         errors="coerce",
     )
-    df[variable] = pd.to_numeric(df.get(variable), errors="coerce")
+    df[variable] = pd.to_numeric(df[variable], errors="coerce")
     df = (df.loc[df["fecha_hora"].notna(), ["fecha_hora", variable]]
             .drop_duplicates(subset="fecha_hora")
             .sort_values("fecha_hora")
@@ -380,6 +394,15 @@ def agregar_diario(df: pd.DataFrame, variable: str,
         DataFrame indexado por fecha con el valor diario y el conteo de
         registros validos, sin huecos de fechas.
     """
+    # Un umbral en cero haria que todo dia pase el filtro, y un dia sin un
+    # solo registro valido saldria publicado como 0.0 mm: sequia inventada
+    # donde solo hay ausencia de dato. El valor viene de measurements_per_day
+    # del catalogo del CDIAC, que ya nos ha dado datos equivocados antes.
+    if registros_esperados <= 0:
+        print(f"    registros_esperados invalido ({registros_esperados}); "
+              f"se usa {REGISTROS_DIA_DEFECTO}")
+        registros_esperados = REGISTROS_DIA_DEFECTO
+
     como = AGREGACION.get(variable, "media")
     espurios = VALORES_ESPURIOS.get((station_sk, variable), ())
     if espurios:
@@ -485,10 +508,18 @@ def _rango(fila: pd.Series, ruta_raw: Path) -> tuple[date, date] | None:
         if ultimo is not None:
             inicio = ultimo                      # se repite el ultimo dia:
         else:                                    # pudo quedar incompleto
-            # primera vez: se acota la historia, pero nunca antes de que la
-            # estacion existiera
-            arranque = date.fromisoformat(str(fila["inicio_operacion"]))
-            inicio = max(arranque, fin - timedelta(days=DIAS_HISTORIA_INICIAL))
+            # Primera vez: se acota la historia, pero nunca antes de que la
+            # estacion existiera. El CSV se edita a mano, asi que una celda
+            # vacia no puede tumbar la corrida entera: esta funcion se llama
+            # FUERA del try que protege la descarga de cada estacion.
+            tope = fin - timedelta(days=DIAS_HISTORIA_INICIAL)
+            crudo = fila.get("inicio_operacion")
+            try:
+                inicio = max(date.fromisoformat(str(crudo)), tope)
+            except (ValueError, TypeError):
+                print(f"    sin inicio_operacion valido ({crudo!r}); se usan "
+                      f"los ultimos {DIAS_HISTORIA_INICIAL} dias")
+                inicio = tope
     return None if inicio > fin else (inicio, fin)
 
 
