@@ -53,6 +53,31 @@ CATEGORIAS_SPI = [
 
 GRIS_SIN_DATO = "#e2e8f0"
 
+# Abreviaturas en espanol. No se usa strftime("%b") porque depende del
+# locale del sistema y en Windows sale en ingles.
+MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep",
+         "oct", "nov", "dic")
+
+
+def _fecha(d) -> str:
+    """Fecha corta en espanol: 01 dic 2026."""
+    return f"{d.day:02d} {MESES[d.month - 1]} {d.year}"
+
+
+def _periodo(corte, dias: int) -> str:
+    """Periodo que cubre la ventana que termina en el corte.
+
+    Args:
+        corte: fecha de corte.
+        dias: largo de la ventana.
+
+    Returns:
+        Texto "02 nov 2026 - 01 dic 2026".
+    """
+    import datetime as _dt
+    ini = corte - _dt.timedelta(days=dias - 1)
+    return f"{_fecha(ini)} – {_fecha(corte)}"
+
 
 def categoria_spi(v: float) -> tuple[str, str]:
     """Categoria y color de la OMM para un valor de SPI.
@@ -173,9 +198,11 @@ def _barras_agrupadas(etiquetas: list[tuple[str, str]], series: list[dict],
     if not todos:
         return '<p class="vacio">Sin datos para graficar.</p>'
 
-    vmax, vmin = max(todos + [0.0]), min(todos + [0.0])
-    margen = (vmax - vmin) * 0.16 or 1
-    vmax, vmin = vmax + margen, vmin - margen
+    # Eje simetrico: si llega a +3 por arriba, llega a -3 por abajo. Asi el
+    # cero queda al medio y se ve de un vistazo de que lado esta el indice.
+    tope = max(abs(v) for v in todos) or 1.0
+    tope *= 1.16
+    vmax, vmin = tope, -tope
 
     def y(v: float) -> float:
         return alto - (v - vmin) / (vmax - vmin) * alto
@@ -188,11 +215,11 @@ def _barras_agrupadas(etiquetas: list[tuple[str, str]], series: list[dict],
         yb = y(alto_pos)
         if yb > 0:
             p.append(f'<rect x="0" y="0" width="{ancho}" height="{yb:.1f}" '
-                     f'fill="#fef2f2"/>')
+                     f'fill="#fecaca"/>')
         yn = y(bajo_neg)
         if yn < alto:
             p.append(f'<rect x="0" y="{yn:.1f}" width="{ancho}" '
-                     f'height="{alto - yn:.1f}" fill="#eff6ff"/>')
+                     f'height="{alto - yn:.1f}" fill="#bfdbfe"/>')
         for v, txt in ((alto_pos, "El Niño +0.5"), (bajo_neg, "La Niña −0.5")):
             p.append(f'<line x1="0" y1="{y(v):.1f}" x2="{ancho}" '
                      f'y2="{y(v):.1f}" class="umbral"/>')
@@ -214,7 +241,8 @@ def _barras_agrupadas(etiquetas: list[tuple[str, str]], series: list[dict],
             yv = y(v)
             top, h = (yv, y0 - yv) if v >= 0 else (y0, yv - y0)
             p.append(f'<rect x="{x:.1f}" y="{top:.1f}" width="{bw * 0.86:.1f}" '
-                     f'height="{max(h, 1.5):.1f}" fill="{serie["color"]}" rx="1.5">'
+                     f'height="{max(h, 1.5):.1f}" fill="none" '
+                     f'stroke="{serie["color"]}" stroke-width="2" rx="1.5">'
                      f'<title>{html.escape(serie["titulos"][i])}</title></rect>')
             ty = top - 4 if v >= 0 else top + h + 11
             p.append(f'<text x="{x + bw * 0.43:.1f}" y="{ty:.1f}" class="val2">'
@@ -313,11 +341,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
     df = _indicadores(cuenca_id)
 
     cab = (f'<h2>Indicadores {html.escape(nombre)}</h2>'
-           f'<p class="sub">Ventana de {v["dias"]} días · cortes el '
-           f'{", ".join(str(d) for d in v["cortes_dias_mes"])} de cada mes · '
-           f'climatología {cal["anios"][0]}–{cal["anios"][1]} '
-           f'({html.escape(cal["estaciones_ppt"][0]["nombre"])}, '
-           f'{html.escape(cal["fuente"])})</p>')
+           f'<p class="sub">Ventana de {v["dias"]} días</p>')
 
     if df.empty:
         return (f'<section class="cuenca">{cab}'
@@ -335,9 +359,10 @@ def _panel_cuenca(cuenca_id: str) -> str:
         catn, catc = categoria_spi(float(u["valor"]))
         tarjetas.append(_tarjeta(
             "SPI-30 días", f'{u["valor"]:+.2f}',
-            f'{catn}<br><span class="min">{u["fecha_corte"]:%d %b %Y} · '
-            f'{u["valor_bruto"]:.0f} mm, media {u["media_cal"]:.0f} mm</span>',
-            catc))
+            f'{catn}<br><span class="min">'
+            f'{_periodo(u["fecha_corte"], int(v["dias"]))}<br>'
+            f'llovieron {u["valor_bruto"]:.0f} mm, media '
+            f'{u["media_cal"]:.0f} mm</span>', catc))
     ok_dsl = dsl[dsl["valor"].notna()]
     if not ok_dsl.empty:
         u = ok_dsl.iloc[-1]
@@ -347,21 +372,22 @@ def _panel_cuenca(cuenca_id: str) -> str:
         tarjetas.append(_tarjeta(
             "Días sin lluvia", f'{u["valor"]:.0f} de {u["n_validos"]:.0f}',
             f'media histórica {u["media_cal"]:.1f}<br>'
-            f'<span class="min">{u["fecha_corte"]:%d %b %Y} · ventana de '
-            f'{v["dias"]} días con {u["n_validos"]:.0f} días de registro</span>',
+            f'<span class="min">'
+            f'{_periodo(u["fecha_corte"], int(v["dias"]))}<br>'
+            f'{u["n_validos"]:.0f} días con registro de {v["dias"]}</span>',
             color))
 
     # ── graficos ──
     d_spi = []
     for _, f in spi.iterrows():
         if pd.isna(f["valor"]):
-            d_spi.append({"etiqueta": f'{f["fecha_corte"]:%d %b}', "valor": None,
+            d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6], "valor": None,
                           "color": GRIS_SIN_DATO,
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
                                     f'{f["no_calculable"]}'})
         else:
             catn, catc = categoria_spi(float(f["valor"]))
-            d_spi.append({"etiqueta": f'{f["fecha_corte"]:%d %b}',
+            d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
                           "valor": float(f["valor"]), "color": catc,
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: {catn}. '
                                     f'{f["valor_bruto"]:.1f} mm frente a una '
@@ -371,7 +397,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
     for _, f in dsl.iterrows():
         medias.append(None if pd.isna(f["media_cal"]) else float(f["media_cal"]))
         if pd.isna(f["valor"]):
-            d_dsl.append({"etiqueta": f'{f["fecha_corte"]:%d %b}', "valor": None,
+            d_dsl.append({"etiqueta": _fecha(f["fecha_corte"])[:6], "valor": None,
                           "color": GRIS_SIN_DATO,
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
                                     f'{f["no_calculable"]}'})
@@ -380,7 +406,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
             col = "#dc2626" if ex >= 5 else ("#f97316" if ex >= 2
                                              else ("#cbd5e1" if ex >= -2
                                                    else "#93c5fd"))
-            d_dsl.append({"etiqueta": f'{f["fecha_corte"]:%d %b}',
+            d_dsl.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
                           "valor": float(f["valor"]), "color": col,
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
                                     f'{f["valor"]:.0f} días sin lluvia de '
@@ -433,11 +459,9 @@ def _panel_cuenca(cuenca_id: str) -> str:
 
     return f"""<section class="cuenca">
 {cab}
-{aviso}
 <div class="tarjetas">{"".join(tarjetas)}</div>
 <div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True,
-   ancho_barra=38)}
-  <p class="leyenda">Escala de la OMM. Negativo es déficit de lluvia.</p></div>
+   ancho_barra=38)}</div>
 <div class="g"><h3>Días sin lluvia en la ventana</h3>
   {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}",
            ancho_barra=38)}
@@ -445,6 +469,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
     corte en {cal["anios"][0]}–{cal["anios"][1]}</p></div>
 {_panel_ssi(cuenca_id)}
 {pie_sin}
+{aviso}
 <details><summary>Estaciones y pesos de Thiessen</summary>
   <div class="dos">
     <table><thead><tr><th>Estación</th><th>Cota</th><th>Estado</th>
@@ -476,12 +501,7 @@ def _panel_ssi(cuenca_id: str) -> str:
     if hay.empty:
         return ""
     return """<div class="g pendiente"><h3>SSI de 30 días</h3>
-<p>Todavía no se calcula. El CDIAC entrega el nivel del río, no el caudal:
-su columna «caudal» es el mismo nivel dividido por cien. Para derivarlo hace
-falta la curva de gastos de la estación, que el SIMAC está revisando, y
-transponer la serie histórica de La Paila hasta este punto.</p>
-<p class="min">Además, desde el 24 de noviembre de 2026 el limnímetro emite
-un valor espurio en la mayoría de sus lecturas.</p></div>"""
+<p>En construcción.</p></div>"""
 
 
 def _panel_enso() -> str:
@@ -503,9 +523,9 @@ def _panel_enso() -> str:
     titulos = [f'{f["temporada"]} {int(f["anio"])} — ONI {f["oni"]:+.2f}, '
                f'RONI {f["roni"]:+.2f}' for _, f in df.iterrows()]
     series = [
-        {"nombre": "ONI", "color": "#0f766e",
+        {"nombre": "ONI", "color": "#1e293b",
          "valores": [float(v) for v in df["oni"]], "titulos": titulos},
-        {"nombre": "RONI", "color": "#f59e0b",
+        {"nombre": "RONI", "color": "#0d9488",
          "valores": [float(v) for v in df["roni"]], "titulos": titulos},
     ]
 
@@ -522,10 +542,10 @@ Son regionales: valen igual para las dos cuencas. Cada valor es el promedio de
 una temporada de tres meses, no de un mes.</p>
 <div class="tarjetas">
 {_tarjeta("ONI", f'{u["oni"]:+.2f}',
-          f'{fase}<br><span class="min">temporada {u["temporada"]} '
+          f'{fase}<br><span class="min">Temporada {u["temporada"]} '
           f'{int(u["anio"])}</span>', col)}
 {_tarjeta("RONI", f'{u["roni"]:+.2f}',
-          f'ONI relativo<br><span class="min">temporada {u["temporada"]} '
+          f'ONI relativo<br><span class="min">Temporada {u["temporada"]} '
           f'{int(u["anio"])}</span>', col)}
 </div>
 <div class="g"><h3>ONI y RONI por temporada</h3>
@@ -548,9 +568,10 @@ def _logos() -> str:
     carpeta = RAIZ / "dashboard" / "logos"
     if not carpeta.exists():
         return ""
-    archivos = sorted(p for p in carpeta.iterdir()
+    archivos = sorted((p for p in carpeta.iterdir()
                       if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".svg",
-                                              ".webp"))
+                                              ".webp")),
+                      key=lambda p: p.name.lower())
     piezas = []
     for p in archivos:
         tipo = mimetypes.guess_type(p.name)[0] or "image/png"
@@ -568,8 +589,10 @@ body{margin:0;background:var(--fondo);color:var(--tinta);
      font:15px/1.55 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .envoltura{max-width:1240px;margin:0 auto;padding:28px 16px 60px}
 header.top{border-bottom:3px solid var(--acento);padding-bottom:14px;
-           margin-bottom:22px;display:flex;align-items:center;gap:18px}
-.logos{display:flex;align-items:center;gap:14px;flex-shrink:0}
+           margin-bottom:22px;display:flex;align-items:center;gap:18px;
+           justify-content:space-between}
+.logos{display:flex;align-items:center;gap:16px;flex-shrink:0;
+       margin-left:auto}
 .logos img{height:52px;width:auto;display:block}
 header.top h1{margin:0 0 4px;font-size:25px;letter-spacing:-.02em}
 header.top .sub{margin:0;color:var(--suave);font-size:13.5px}
@@ -604,7 +627,8 @@ text{text-anchor:middle;font-family:inherit}
 .umbral{stroke:#cbd5e1;stroke-width:1;stroke-dasharray:3 3}
 .umbral-t{font-size:8.5px;fill:#94a3b8}
 .ll{display:inline-flex;align-items:center;gap:5px;margin-right:14px}
-.ll i{width:11px;height:11px;border-radius:2px;display:inline-block}
+.ll i{width:12px;height:12px;border-radius:2px;display:inline-block;
+      background:none!important;border:2px solid currentColor}
 .nd{font-size:9px;fill:#94a3b8}
 .et{font-size:10px;fill:#475569}
 .et2{font-size:9px;fill:#94a3b8}
@@ -646,18 +670,17 @@ def construir() -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Indicadores de sequía</title>
+<title>Seguimiento sequía</title>
 <style>{ESTILO}</style>
 </head>
 <body>
 <div class="envoltura">
 <header class="top">
-  {_logos()}
   <div>
-    <h1>Indicadores de sequía — INSPIRAGUA</h1>
-    <p class="sub">Quebrada Grande y río Tapias · Corpocaldas ·
-       generado el {ahora}</p>
+    <h1>Seguimiento sequía en Quebrada Grande y río Tapias</h1>
+    <p class="sub">Corpocaldas · generado el {ahora}</p>
   </div>
+  {_logos()}
 </header>
 {paneles}
 <footer>
