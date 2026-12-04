@@ -17,6 +17,16 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 
+# ── Productos de cada corrida: se regeneran, no se versionan ───────────────
+# Los reescribe corp_actualizar.py cada vez. Versionarlos significa que cada
+# persona que corra el proyecto genera un diff en archivos que nadie edita a
+# mano, y el HTML pesa 216 KB: imposible de resolver cuando dos ramas chocan.
+# En dashboard/ejemplo/ queda una copia fechada, para ver el resultado sin
+# tener que correr la cadena.
+salidas/*.csv
+dashboard/*.html
+!dashboard/ejemplo/
+
 # ── Bitácora de las corridas: estado local, no del repositorio ─────────────
 salidas/bitacora/*
 !salidas/bitacora/.gitkeep

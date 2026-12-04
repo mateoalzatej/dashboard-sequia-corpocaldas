@@ -93,21 +93,31 @@ cada script, en un bloque marcado `Configuración (editar aquí)`.
 config/          un YAML por cuenca: parámetros metodológicos
 data/
   cuencas/       polígonos (shapefile, EPSG:9377)
-  estaciones/    estaciones seleccionadas + catálogo completo del CDIAC
+  estaciones/    estaciones seleccionadas + catálogo del CDIAC (ver su README)
   historico/     series de calibración del IDEAM (ver su README)
   enso/          ONI y RONI acumulados
-  raw/           5 minutos como los entrega el CDIAC (no versionado)
-  processed/     diarios agregados (no versionado)
+  raw/           5 minutos como los entrega el CDIAC      ·  no versionado
+  processed/     diarios agregados                        ·  no versionado
 src/
   corp_actualizar.py   orquestador de la corrida semanal
   descarga/      corp_cdiac.py, corp_enso.py
   dashboard/     corp_tablero.py
   sequia/        corp_ventanas.py (núcleo), corp_thiessen.py,
                  corp_config.py, corp_indicadores.py
-dashboard/       corp_tablero_sequia.html, generado
-salidas/         indicadores calculados y pesos de Thiessen usados
+dashboard/
+  corp_tablero_sequia.html   el tablero vivo                ·  no versionado
+  logos/         se incrustan en el encabezado
+  ejemplo/       una copia fechada, para verlo sin correr nada
+salidas/         indicadores y pesos de Thiessen            ·  no versionado
+  bitacora/      registro de cada corrida                   ·  no versionado
 tests/
 ```
+
+**Lo que no se versiona se regenera.** Un clon recién hecho no trae datos ni
+tablero: aparecen al correr la cadena. Se dejan fuera a propósito, porque los
+reescribe cada corrida y versionarlos llena el historial de diferencias en
+archivos que nadie edita a mano. Para ver el resultado sin correr nada está
+`dashboard/ejemplo/`.
 
 ## El tablero
 
