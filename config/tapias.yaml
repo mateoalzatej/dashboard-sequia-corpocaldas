@@ -31,9 +31,9 @@ calibracion:
     # Una sola estación: sin Thiessen, se usa la serie directa.
     - nombre: La Cristalina
       columna: PPT_LaCristalina
-      x: null                   # TODO: longitud en grados decimales
-      y: null                   # TODO: latitud en grados decimales
-      z: null                   # TODO: cota en m s.n.m.
+      x: -75.43577778           # longitud, grados decimales
+      y: 5.192194444            # latitud, grados decimales
+      z: 2411                   # cota, m s.n.m.
   # El caudal de calibración está pendiente: la estación de La Paila queda
   # aguas abajo del punto del SIMAC, así que sus caudales hay que transponerlos
   # al punto de la estación operativa antes de poder calibrar el SSI. Ese

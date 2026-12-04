@@ -12,6 +12,21 @@ cada punto del terreno. Renormalizar da otro numero.
 Con una sola estacion disponible el peso es 1 y se usa esa serie directa, que
 es la regla acordada. Con ninguna, el dia queda en NaN: no se rellena.
 
+RELACION CON EL PIPELINE DEL 387: este modulo reemplaza a
+_calcular_pesos_thiessen() y _ponderar_series() de
+pipeline_sequia/modulos/corp_preprocesamiento.py. Cambian tres cosas.
+  1. Aquel calcula los pesos una sola vez con la lista de estaciones
+     configurada, y ante un dia incompleto los RENORMALIZA (fusion_estricta
+     en False) o anula el dia (en True). Aqui se recalcula el Voronoi con las
+     estaciones que haya. No dan el mismo numero: ver
+     test_dinamico_no_es_renormalizar.
+  2. Aquel trabaja en EPSG:4326 y mide areas en grados cuadrados; aqui se
+     proyecta a metros, que es el SRC de trabajo del proyecto.
+  3. Aquel empareja cada celda con su punto recorriendo y midiendo
+     distancias; shapely 2.1 lo hace directo con ordered=True.
+El pipeline tambien aplica correccion altitudinal, pero solo a la
+temperatura, no a la precipitacion; aqui no se calcula temperatura.
+
 Toda la geometria se trabaja en EPSG:9377 (metros) para que las areas sean
 correctas. Las estaciones pueden estar fuera de la cuenca; el diagrama de
 Voronoi cubre el plano y lo que importa es el recorte contra la cuenca.
