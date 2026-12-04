@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -212,8 +214,14 @@ def _post(url: str, payload: dict[str, Any],
                     f"La API respondio {e.code}: el token caduco o no es "
                     f"valido. Renuevalo. Detalle: {detalle}"
                 ) from e
-            ultimo = RuntimeError(f"HTTP {e.code}: {detalle}")
-        except Exception as e:                       # red, timeout, JSON roto
+            ultimo = RuntimeError(f"el servidor respondio HTTP {e.code}: "
+                                  f"{detalle}")
+        except urllib.error.URLError as e:
+            # Separar "no resolvio el nombre" de "el servidor no contesta" y
+            # de "el servidor fallo". Son tres problemas con tres culpables
+            # distintos, y el mensaje decide a quien hay que avisarle.
+            ultimo = RuntimeError(_diagnostico(url, e.reason))
+        except Exception as e:                       # timeout, JSON roto
             ultimo = e
 
         if n < intentos:
@@ -221,6 +229,38 @@ def _post(url: str, payload: dict[str, Any],
             time.sleep(ESPERA_REINTENTO_S * n)
 
     raise RuntimeError(f"Fallaron {intentos} intentos contra {url}: {ultimo}")
+
+
+def _diagnostico(url: str, motivo: object) -> str:
+    """Convierte una falla de red en una explicacion con un culpable.
+
+    Args:
+        url: direccion que se intento.
+        motivo: el atributo `reason` de la excepcion de urllib.
+
+    Returns:
+        Texto que dice que fallo y que conviene revisar.
+    """
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if isinstance(motivo, socket.gaierror):
+        try:
+            socket.gethostbyname("www.google.com")
+            hay_red = True
+        except OSError:
+            hay_red = False
+        if hay_red:
+            return (
+                f"No se pudo resolver el nombre '{host}', pero el resto de "
+                "internet si responde: es un problema de DNS de esta maquina "
+                "o de la red local, no del CDIAC. Comprobar con otro DNS "
+                "antes de reportar el servidor como caido."
+            )
+        return ("No hay conexion a internet: fallo hasta la resolucion de "
+                "nombres de prueba.")
+    if isinstance(motivo, (TimeoutError, socket.timeout)):
+        return (f"'{host}' resolvio pero no contesto a tiempo. Puede ser el "
+                "servidor saturado o un cortafuegos.")
+    return f"No se pudo conectar con '{host}': {motivo}"
 
 
 def consultar(station_sk: int, variable: str, inicio: date, fin: date,
