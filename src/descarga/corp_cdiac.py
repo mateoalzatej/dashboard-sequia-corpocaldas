@@ -23,6 +23,7 @@ Fecha    : 2026-12-03
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import socket
@@ -30,25 +31,28 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 # ── Configuracion (editar aqui) ────────────────────────────────────────────
-# Rango de descarga. None en FECHA_INICIO significa "seguir desde el ultimo
-# dato que ya haya en data/raw/"; None en FECHA_FIN significa "hasta ayer".
-# Se usa ayer y no hoy porque el dia en curso siempre esta incompleto.
-# Con None, cada serie sigue desde el ultimo dato que ya tenga en disco. Si no
-# hay nada en disco todavia, arranca DIAS_HISTORIA_INICIAL dias atras, no desde
-# que se instalo la estacion: el SPI solo necesita la ventana de 30 dias que
-# termina en el corte, porque la calibracion sale del historico del IDEAM.
-# Para bajar la serie larga -el analisis de sesgo entre la climatologia del
-# IDEAM y las estaciones del SIMAC- se pone una fecha explicita aqui.
+# Rango de descarga.
+#
+# FECHA_INICIO en None: cada serie sigue desde el ultimo dato que ya tenga en
+#   data/raw/. Si no hay nada en disco todavia, arranca DIAS_HISTORIA_INICIAL
+#   dias atras y no desde que se instalo la estacion, porque el SPI solo
+#   necesita la ventana de 30 dias que termina en el corte: la calibracion
+#   sale del historico del IDEAM, no de estas series.
+#   Para traer la serie larga -el analisis de sesgo entre la climatologia del
+#   IDEAM y las estaciones del SIMAC- se pone aqui una fecha explicita.
+#
+# FECHA_FIN en None: hasta ayer. Ayer y no hoy porque el dia en curso siempre
+#   esta incompleto, y un dia a medias subestima la lluvia.
 FECHA_INICIO: str | None = None
-FECHA_FIN: str | None = None           # None = hasta ayer
+FECHA_FIN: str | None = None
 
 # Cuanta historia traer la primera vez, cuando data/raw/ esta vacio. 400 dias
 # alcanzan para un ano largo de cortes sin pedir 14 anos de registros de cinco
@@ -144,9 +148,9 @@ def obtener_token() -> str:
         return token
 
     for nombre in (ARCHIVO_TOKEN, ARCHIVO_TOKEN_VIEJO):
-        ruta = raiz_proyecto() / nombre
-        if ruta.exists():
-            token = ruta.read_text(encoding="utf-8").strip()
+        candidata = raiz_proyecto() / nombre
+        if candidata.exists():
+            token = candidata.read_text(encoding="utf-8").strip()
             if token:
                 if nombre == ARCHIVO_TOKEN_VIEJO:
                     print(f"  aviso: {nombre} quedo con el nombre anterior; "
@@ -158,14 +162,16 @@ def obtener_token() -> str:
     if usuario and clave:
         return _login(usuario, clave)
 
+    # Se nombra el archivo vigente, no el que quedo de ultimo en el bucle.
+    esperado = raiz_proyecto() / ARCHIVO_TOKEN
     raise RuntimeError(
-        "No hay token del CDIAC. Opciones:\n"
-        f"  1) pegar el token en {ruta} (una sola linea)\n"
-        f"  2) exportar {ENV_TOKEN}\n"
-        f"  3) exportar {ENV_USUARIO} y {ENV_CLAVE}\n"
-        "El token sale de la pestana Red del navegador, en el payload de la "
-        "consulta. Caduca, asi que si la descarga falla con 401 hay que "
-        "renovarlo."
+        f"Falta el valor del campo 'token' del CDIAC. Dos formas de darlo:\n"
+        f"  1) escribirlo en {esperado}, en una sola linea\n"
+        f"  2) exportar la variable de entorno {ENV_TOKEN}\n"
+        "Sale de la pestana Red del navegador, en el cuerpo de la consulta.\n"
+        "NO poner ahi usuario y contrasena reales: todo indica que el servidor "
+        "no valida este campo, asi que guardar credenciales de verdad agrega "
+        "riesgo sin agregar acceso."
     )
 
 
@@ -258,6 +264,26 @@ def _post(url: str, payload: dict[str, Any],
     raise RuntimeError(f"Fallaron {intentos} intentos contra {url}: {ultimo}")
 
 
+@functools.lru_cache(maxsize=1)
+def _hay_internet() -> bool:
+    """Comprueba si la resolucion de nombres funciona en general.
+
+    Sirve para separar "el CDIAC no responde" de "esta maquina no tiene red".
+    El resultado se memoriza: antes se repetia en cada reintento, hasta cuatro
+    consultas por fallo.
+
+    Returns:
+        True si se resolvio alguno de los nombres de control.
+    """
+    for nombre in ("one.one.one.one", "dns.google", "www.google.com"):
+        try:
+            socket.gethostbyname(nombre)
+            return True
+        except OSError:
+            continue
+    return False
+
+
 def _diagnostico(url: str, motivo: object) -> str:
     """Convierte una falla de red en una explicacion con un culpable.
 
@@ -270,12 +296,7 @@ def _diagnostico(url: str, motivo: object) -> str:
     """
     host = urllib.parse.urlsplit(url).hostname or ""
     if isinstance(motivo, socket.gaierror):
-        try:
-            socket.gethostbyname("www.google.com")
-            hay_red = True
-        except OSError:
-            hay_red = False
-        if hay_red:
+        if _hay_internet():
             return (
                 f"No se pudo resolver el nombre '{host}', pero el resto de "
                 "internet si responde: es un problema de DNS de esta maquina "
