@@ -34,10 +34,17 @@ calibracion:
       x: -75.43577778           # longitud, grados decimales
       y: 5.192194444            # latitud, grados decimales
       z: 2411                   # cota, m s.n.m.
-  # El caudal de calibración está pendiente: la estación de La Paila queda
-  # aguas abajo del punto del SIMAC, así que sus caudales hay que transponerlos
-  # al punto de la estación operativa antes de poder calibrar el SSI. Ese
-  # análisis se hace aparte; aquí solo entrará la serie resultante.
+  # El caudal de calibración está pendiente. La Paila queda AGUAS ABAJO del
+  # punto del SIMAC, así que hay que SUBIR su serie hasta la estación
+  # operativa: la operación va de La Paila hacia Tapias, no al revés.
+  # Q_LaPaila está en m³/s (media 5.21, que sobre la cuenca da 490 mm/año de
+  # escorrentía frente a 1989 de lluvia). La ecuación de gastos también
+  # entrega m³/s, así que no hay conversión de unidades.
+  # Para una transposición por razón de áreas falta el área drenante en cada
+  # punto. Ojo: los 335.5 km² del polígono NO sirven, porque el polígono baja
+  # 1.5 km más que la estación y deja un 8 % del área aguas abajo de ella.
+  # Hay que delimitar la cuenca hasta el punto del SIMAC con un DEM.
+  # Ese análisis se hace aparte; aquí solo entrará la serie resultante.
   estaciones_caudal: []
 
 # ── Operación: el dato con el que se calcula el valor del día ──────────────
@@ -58,13 +65,25 @@ ventanas:
   min_anios_calibracion: 25     # años mínimos en la muestra; si no, NaN
 
 # ── Indicadores a calcular ─────────────────────────────────────────────────
-# SSI: bloqueado, y no por la transposición de La Paila como se creía. La
-# columna "caudal" que entrega el CDIAC para la estación Río Tapias no es un
-# caudal: es exactamente redondear(nivel/100, 2), o sea el nivel en metros
-# con otro nombre (verificado el 2026-12-04, 286 de 286 registros). Hace
-# falta la curva de gastos de la estación para convertir nivel en caudal.
-# La variable "nivel" sí tiene registro continuo, así que el dato está;
-# lo que falta es la relación nivel-caudal.
+# SSI: bloqueado por cuatro cosas, en este orden.
+#
+#  1. La columna "caudal" del CDIAC no es un caudal: es redondear(nivel/100, 2),
+#     el nivel con otro nombre (verificado 2026-12-04, 286 de 286 registros).
+#     Hay que derivarlo del nivel, que sí tiene registro continuo.
+#  2. El limnímetro se está dañando: desde el 24 de noviembre de 2026 entre el
+#     62 y el 92 % de sus lecturas son el valor espurio 76.12 cm. Reportado.
+#  3. La curva vigente, Q = 34.345·(h − 2.0)^2.4694, no reproduce los aforos:
+#     r = 0.32, error medio del 52 %. Y no es culpa de los coeficientes: el
+#     nivel apenas correlaciona con el caudal aforado (r = 0.19 con el nivel
+#     del sensor), porque la sección no es estable — el ancho del cauce pasó
+#     de 19 m en 2017 a 11 m en 2025. El SIMAC está revisando esta curva.
+#     Hay además un desfase de unos 30 cm en el nivel, de fecha incierta
+#     (del orden de un par de meses). La corrección y la curva tienen que ser
+#     consistentes: no se puede corregir el nivel y usar una curva ajustada
+#     sobre niveles sin corregir.
+#  4. Falta transponer la serie de La Paila al punto del SIMAC (ver arriba).
+#
+# Mientras tanto el SPI y el DSL no dependen de nada de esto.
 # SPEI, ETP, ETR, IA y SDI están fuera de alcance por decisión metodológica.
 indicadores: [SPI, DSL, ONI, RONI]
 
