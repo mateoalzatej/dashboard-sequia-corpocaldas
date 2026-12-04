@@ -1,0 +1,19 @@
+# Entorno del dashboard de sequia (INSPIRAGUA).
+# Se usa el venv de CORPOCALDAS: CORPOCALDAS/.venv
+#   Windows:  ..\..\.venv\Scripts\activate
+#   bash:     source ../../.venv/bin/activate
+#
+# La descarga del CDIAC usa urllib de la libreria estandar: no hace falta
+# requests.
+
+pandas>=2.2
+numpy>=1.26
+scipy>=1.11
+PyYAML>=6.0
+
+# Solo para las pruebas:
+#   climate_indices  valida el SPI por ventanas contra el SPI-1 del
+#                    contrato 387 (tests/test_corp_ventanas.py)
+#   pytest           corre las pruebas
+climate-indices>=2.0
+pytest>=8.0

@@ -1,0 +1,458 @@
+"""
+corp_cdiac.py
+-------------
+Descarga series hidrometeorologicas del CDIAC (SIMAC) y las agrega a valores
+diarios, listos para el calculo del SPI.
+
+El CDIAC entrega registros cada cinco minutos (288 por dia). Este modulo:
+  1. lee las estaciones de data/estaciones/estaciones_simac.csv
+  2. consulta la API por estacion y variable, desde el ultimo dato que ya
+     tengamos en disco hasta la fecha mas reciente disponible
+  3. guarda el crudo de cinco minutos en data/raw/ (nunca se vuelve a bajar)
+  4. agrega a diario en data/processed/, marcando como NaN los dias con
+     muy pocos registros
+
+Reemplaza la parte de CDIAC del notebook Descarga_Web.ipynb (Franklin Andres
+Lizarazo Munoz), que hacia lo mismo manejando Firefox con Selenium.
+
+Proyecto : Corpocaldas
+Linea    : sequia
+Autor    : Mateo
+Fecha    : 2026-12-03
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any, Iterable
+
+import numpy as np
+import pandas as pd
+
+# ── Configuracion (editar aqui) ────────────────────────────────────────────
+# Rango de descarga. None en FECHA_INICIO significa "seguir desde el ultimo
+# dato que ya haya en data/raw/"; None en FECHA_FIN significa "hasta ayer".
+# Se usa ayer y no hoy porque el dia en curso siempre esta incompleto.
+# Arranca en una fecha reciente a proposito: el SPI solo necesita la ventana
+# de 30 dias que termina en el corte, porque la calibracion sale del historico
+# del IDEAM que ya esta en data/historico/. Poner None aqui hace que baje toda
+# la serie desde inicio_operacion, que en Neira - Hogares Juveniles son 14 anos
+# (cerca de 1.5 millones de registros de cinco minutos); eso solo hace falta
+# para el analisis de sesgo entre la climatologia del IDEAM y las estaciones
+# del SIMAC.
+FECHA_INICIO: str | None = "2026-10-01"
+FECHA_FIN: str | None = None           # None = hasta ayer
+
+# Cuencas a procesar y si se incluyen las filas marcadas activa=no.
+CUENCAS: tuple[str, ...] = ("qgrande", "tapias")
+INCLUIR_INACTIVAS: bool = False
+
+# Fraccion minima de los registros esperados del dia para darlo por valido.
+# Los esperados salen de measurements_per_day del catalogo; si viene vacio se
+# usa REGISTROS_DIA_DEFECTO.
+MIN_REGISTROS_DIA_FRAC: float = 0.8
+REGISTROS_DIA_DEFECTO: int = 288
+
+# Como se agrega cada variable al pasar de cinco minutos a dia.
+# La precipitacion del CDIAC es el acumulado del intervalo (valores multiplos
+# de 0.2 mm, la resolucion del balancin), por eso se suma.
+AGREGACION: dict[str, str] = {
+    "precipitacion": "suma",
+    "caudal": "media",
+    "nivel": "media",
+}
+
+# Tamano de pagina y reintentos. La pagina alta es importante: con 288
+# registros diarios, un mes son ~8600 registros.
+POR_PAGINA: int = 5000
+INTENTOS_MAX: int = 4
+ESPERA_REINTENTO_S: float = 5.0
+DIAS_POR_PETICION: int = 31            # se trocea el rango para no pedir de mas
+
+# ── Constantes de la API ───────────────────────────────────────────────────
+BASE = "https://cdiac.manizales.unal.edu.co/etl-cdiac/api/querySystem"
+URL_DATOS = f"{BASE}/getHydrometeorologicalDataByStation"
+URL_LOGIN = f"{BASE}/login"
+
+# El token es una credencial: no va en el repo. Se lee de la variable de
+# entorno CDIAC_TOKEN o de config/cdiac_token.txt (ignorado por git).
+ENV_TOKEN = "CDIAC_TOKEN"
+ARCHIVO_TOKEN = "config/cdiac_token.txt"
+ENV_USUARIO, ENV_CLAVE = "CDIAC_USUARIO", "CDIAC_CLAVE"
+
+
+# ── Rutas ──────────────────────────────────────────────────────────────────
+def raiz_proyecto() -> Path:
+    """Devuelve la raiz de dashboard_sequia, sea desde donde se ejecute.
+
+    Returns:
+        Ruta absoluta a la carpeta que contiene config/, data/ y src/.
+    """
+    return Path(__file__).resolve().parents[2]
+
+
+# ── Credenciales ───────────────────────────────────────────────────────────
+def obtener_token() -> str:
+    """Obtiene el token de la API.
+
+    Busca primero la variable de entorno, luego el archivo local, y como
+    ultimo recurso intenta autenticarse con usuario y clave.
+
+    Returns:
+        El token como cadena.
+
+    Raises:
+        RuntimeError: si no hay forma de conseguirlo.
+    """
+    token = os.environ.get(ENV_TOKEN, "").strip()
+    if token:
+        return token
+
+    ruta = raiz_proyecto() / ARCHIVO_TOKEN
+    if ruta.exists():
+        token = ruta.read_text(encoding="utf-8").strip()
+        if token:
+            return token
+
+    usuario = os.environ.get(ENV_USUARIO, "").strip()
+    clave = os.environ.get(ENV_CLAVE, "").strip()
+    if usuario and clave:
+        return _login(usuario, clave)
+
+    raise RuntimeError(
+        "No hay token del CDIAC. Opciones:\n"
+        f"  1) pegar el token en {ruta} (una sola linea)\n"
+        f"  2) exportar {ENV_TOKEN}\n"
+        f"  3) exportar {ENV_USUARIO} y {ENV_CLAVE}\n"
+        "El token sale de la pestana Red del navegador, en el payload de la "
+        "consulta. Caduca, asi que si la descarga falla con 401 hay que "
+        "renovarlo."
+    )
+
+
+def _login(usuario: str, clave: str) -> str:
+    """Autentica contra la API y devuelve el token.
+
+    El nombre exacto de los campos del formulario no esta documentado, asi que
+    se prueban las variantes habituales y se informa cual sirvio.
+
+    Args:
+        usuario: usuario del CDIAC.
+        clave: contrasena del CDIAC.
+
+    Returns:
+        El token emitido.
+
+    Raises:
+        RuntimeError: si ninguna variante funciona.
+    """
+    for campos in (("user", "password"), ("username", "password"),
+                   ("email", "password"), ("usuario", "clave")):
+        try:
+            r = _post(URL_LOGIN, {campos[0]: usuario, campos[1]: clave},
+                      intentos=1)
+        except Exception:
+            continue
+        for llave in ("token", "access_token", "jwt"):
+            if isinstance(r, dict) and r.get(llave):
+                print(f"  login correcto con los campos {campos}")
+                return str(r[llave])
+    raise RuntimeError(
+        "El login no funciono con ninguna variante de campos conocida. "
+        f"Pega el token a mano en {raiz_proyecto() / ARCHIVO_TOKEN}."
+    )
+
+
+# ── Transporte ─────────────────────────────────────────────────────────────
+def _post(url: str, payload: dict[str, Any],
+          intentos: int = INTENTOS_MAX) -> Any:
+    """Hace un POST con cuerpo JSON y reintentos.
+
+    El notebook original reintentaba en un `while True` sin tope porque la
+    pagina a veces tarda. Aqui el tope es explicito.
+
+    Args:
+        url: endpoint.
+        payload: cuerpo de la peticion.
+        intentos: numero maximo de intentos.
+
+    Returns:
+        La respuesta ya deserializada.
+
+    Raises:
+        RuntimeError: si se agotan los intentos.
+    """
+    cuerpo = json.dumps(payload).encode("utf-8")
+    ultimo: Exception | None = None
+
+    for n in range(1, intentos + 1):
+        req = urllib.request.Request(
+            url, data=cuerpo,
+            headers={"Content-Type": "application/json",
+                     "Accept": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detalle = e.read().decode("utf-8", "replace")[:200]
+            if e.code in (401, 403):
+                raise RuntimeError(
+                    f"La API respondio {e.code}: el token caduco o no es "
+                    f"valido. Renuevalo. Detalle: {detalle}"
+                ) from e
+            ultimo = RuntimeError(f"HTTP {e.code}: {detalle}")
+        except Exception as e:                       # red, timeout, JSON roto
+            ultimo = e
+
+        if n < intentos:
+            print(f"    reintento {n}/{intentos - 1} tras {ultimo}")
+            time.sleep(ESPERA_REINTENTO_S * n)
+
+    raise RuntimeError(f"Fallaron {intentos} intentos contra {url}: {ultimo}")
+
+
+def consultar(station_sk: int, variable: str, inicio: date, fin: date,
+              token: str) -> pd.DataFrame:
+    """Descarga los registros de cinco minutos de una estacion y variable.
+
+    Trocea el rango en bloques de DIAS_POR_PETICION y pagina cada bloque hasta
+    que una pagina llegue incompleta.
+
+    Args:
+        station_sk: identificador de la estacion en la API.
+        variable: nombre de la variable tal como la espera la API.
+        inicio: primer dia a pedir, inclusive.
+        fin: ultimo dia a pedir, inclusive.
+        token: token de autenticacion.
+
+    Returns:
+        DataFrame con columnas fecha_hora y el nombre de la variable. Vacio si
+        la estacion no reporto nada en el periodo.
+    """
+    trozos: list[pd.DataFrame] = []
+    bloque_ini = inicio
+
+    while bloque_ini <= fin:
+        bloque_fin = min(bloque_ini + timedelta(days=DIAS_POR_PETICION - 1), fin)
+        pagina, ultima = 1, None
+        while True:
+            r = _post(URL_DATOS, {
+                "variables": [variable],
+                "station_sk": str(station_sk),
+                "init_date": bloque_ini.isoformat(),
+                "finish_date": bloque_fin.isoformat(),
+                "page": pagina,
+                "per_page": POR_PAGINA,
+                "token": token,
+            })
+            if isinstance(r, dict):
+                datos = r.get("data", [])
+                ultima = r.get("last_page") or ultima
+            else:
+                datos = r or []
+            if datos:
+                trozos.append(pd.DataFrame(datos))
+            # La API es Laravel y declara last_page. Se usa eso en lugar de
+            # suponer que una pagina corta es la ultima: si el servidor
+            # recortara per_page por su cuenta, esa suposicion cortaria la
+            # descarga en la primera pagina y perderia datos en silencio.
+            if ultima is not None:
+                if pagina >= int(ultima):
+                    break
+            elif len(datos) < POR_PAGINA:
+                break
+            pagina += 1
+        bloque_ini = bloque_fin + timedelta(days=1)
+
+    if not trozos:
+        return pd.DataFrame(columns=["fecha_hora", variable])
+
+    df = pd.concat(trozos, ignore_index=True)
+    df["fecha_hora"] = pd.to_datetime(
+        df["fecha"].astype(str) + " " + df["tiempo"].astype(str),
+        errors="coerce",
+    )
+    df[variable] = pd.to_numeric(df.get(variable), errors="coerce")
+    df = (df.loc[df["fecha_hora"].notna(), ["fecha_hora", variable]]
+            .drop_duplicates(subset="fecha_hora")
+            .sort_values("fecha_hora")
+            .reset_index(drop=True))
+    return df
+
+
+# ── Agregacion a diario ────────────────────────────────────────────────────
+def agregar_diario(df: pd.DataFrame, variable: str,
+                   registros_esperados: int) -> pd.DataFrame:
+    """Pasa los registros de cinco minutos a una serie diaria.
+
+    Un dia con menos de MIN_REGISTROS_DIA_FRAC de los registros esperados sale
+    como NaN. La distincion importa: el CDIAC usa None para el dato ausente y
+    0.0 para "no llovio", asi que un dia incompleto no se puede sumar como si
+    los faltantes fueran ceros; eso subestimaria la lluvia e inventaria sequia.
+
+    Args:
+        df: salida de consultar(), con fecha_hora y la variable.
+        variable: nombre de la columna de valores.
+        registros_esperados: registros que deberia traer un dia completo.
+
+    Returns:
+        DataFrame indexado por fecha con el valor diario y el conteo de
+        registros validos, sin huecos de fechas.
+    """
+    como = AGREGACION.get(variable, "media")
+    if df.empty:
+        return pd.DataFrame(columns=[variable, "n_registros"],
+                            index=pd.DatetimeIndex([], name="fecha"))
+
+    g = df.assign(fecha=df["fecha_hora"].dt.normalize()).groupby("fecha")
+    n = g[variable].count()
+    valor = g[variable].sum() if como == "suma" else g[variable].mean()
+
+    minimo = int(np.ceil(MIN_REGISTROS_DIA_FRAC * registros_esperados))
+    valor = valor.where(n >= minimo)
+
+    out = pd.DataFrame({variable: valor, "n_registros": n})
+    out.index.name = "fecha"
+    return out.reindex(pd.date_range(out.index.min(), out.index.max(),
+                                     freq="D", name="fecha"))
+
+
+# ── Entrada y salida en disco ──────────────────────────────────────────────
+def cargar_estaciones() -> pd.DataFrame:
+    """Lee estaciones_simac.csv y filtra lo que toca descargar.
+
+    Returns:
+        DataFrame con una fila por estacion y variable a descargar.
+    """
+    ruta = raiz_proyecto() / "data" / "estaciones" / "estaciones_simac.csv"
+    df = pd.read_csv(ruta, dtype={"station_sk": "Int64"})
+    df = df[df["cuenca"].isin(CUENCAS)]
+    if not INCLUIR_INACTIVAS:
+        df = df[df["activa"].astype(str).str.strip().str.lower() == "si"]
+    faltan = df["station_sk"].isna()
+    if faltan.any():
+        for _, f in df[faltan].iterrows():
+            print(f"  omitida (sin station_sk): {f['cuenca']} / {f['nombre']}")
+        df = df[~faltan]
+    return df.reset_index(drop=True)
+
+
+def _rutas_salida(sk: int, variable: str) -> tuple[Path, Path]:
+    """Devuelve las rutas del crudo y del diario para una estacion-variable."""
+    raiz = raiz_proyecto()
+    return (raiz / "data" / "raw" / f"cdiac_{sk}_{variable}.csv",
+            raiz / "data" / "processed" / f"diario_{sk}_{variable}.csv")
+
+
+def _ultimo_dia_local(ruta_raw: Path) -> date | None:
+    """Ultimo dia presente en el crudo local, o None si no hay archivo."""
+    if not ruta_raw.exists():
+        return None
+    try:
+        s = pd.read_csv(ruta_raw, usecols=["fecha_hora"],
+                        parse_dates=["fecha_hora"])["fecha_hora"]
+        return None if s.empty else s.max().date()
+    except Exception:
+        return None
+
+
+def _fusionar_raw(ruta: Path, nuevo: pd.DataFrame,
+                  variable: str) -> pd.DataFrame:
+    """Une el crudo nuevo con el que ya estaba en disco y lo guarda.
+
+    Args:
+        ruta: archivo de crudo.
+        nuevo: registros recien descargados.
+        variable: columna de valores.
+
+    Returns:
+        La serie completa, nueva mas historica.
+    """
+    if ruta.exists():
+        viejo = pd.read_csv(ruta, parse_dates=["fecha_hora"])
+        nuevo = pd.concat([viejo, nuevo], ignore_index=True)
+    nuevo = (nuevo.drop_duplicates(subset="fecha_hora", keep="last")
+                  .sort_values("fecha_hora").reset_index(drop=True))
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    nuevo.to_csv(ruta, index=False)
+    return nuevo
+
+
+# ── Orquestacion ───────────────────────────────────────────────────────────
+def _rango(fila: pd.Series, ruta_raw: Path) -> tuple[date, date] | None:
+    """Decide el rango de fechas a pedir para una estacion-variable.
+
+    Returns:
+        Par (inicio, fin), o None si ya esta al dia.
+    """
+    fin = (date.fromisoformat(FECHA_FIN) if FECHA_FIN
+           else date.today() - timedelta(days=1))
+
+    if FECHA_INICIO:
+        inicio = date.fromisoformat(FECHA_INICIO)
+    else:
+        ultimo = _ultimo_dia_local(ruta_raw)
+        if ultimo is not None:
+            inicio = ultimo                      # se repite el ultimo dia:
+        else:                                    # pudo quedar incompleto
+            inicio = date.fromisoformat(str(fila["inicio_operacion"]))
+    return None if inicio > fin else (inicio, fin)
+
+
+def main() -> None:
+    """Descarga y agrega todas las estaciones configuradas."""
+    token = obtener_token()
+    estaciones = cargar_estaciones()
+    print(f"{len(estaciones)} series por descargar\n")
+
+    for _, fila in estaciones.iterrows():
+        sk = int(fila["station_sk"])
+        variable = str(fila["variable"]).strip()
+        etiqueta = f"{fila['cuenca']} / {fila['nombre']} / {variable}"
+        ruta_raw, ruta_dia = _rutas_salida(sk, variable)
+
+        rango = _rango(fila, ruta_raw)
+        if rango is None:
+            print(f"[=] {etiqueta}: ya esta al dia")
+            continue
+        inicio, fin = rango
+        print(f"[>] {etiqueta}: {inicio} -> {fin}")
+
+        try:
+            nuevo = consultar(sk, variable, inicio, fin, token)
+        except Exception as e:
+            print(f"    ERROR, se continua con las demas: {e}")
+            continue
+
+        if nuevo.empty:
+            print("    la API no devolvio ningun registro en el periodo")
+            continue
+
+        completo = _fusionar_raw(ruta_raw, nuevo, variable)
+
+        esperados = fila.get("measurements_per_day")
+        esperados = (int(esperados) if pd.notna(esperados)
+                     else REGISTROS_DIA_DEFECTO)
+        diario = agregar_diario(completo, variable, esperados)
+
+        ruta_dia.parent.mkdir(parents=True, exist_ok=True)
+        diario.to_csv(ruta_dia)
+
+        validos = int(diario[variable].notna().sum())
+        print(f"    {len(nuevo)} registros nuevos | serie {len(completo)} "
+              f"registros | {len(diario)} dias, {validos} validos "
+              f"({validos / max(len(diario), 1):.1%})")
+
+    print("\nlisto")
+
+
+if __name__ == "__main__":
+    main()

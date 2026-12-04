@@ -1,0 +1,25 @@
+cuenca,origen,tipo,indicador,fecha_corte,valor,unidad,valor_bruto,unidad_bruto,n_validos,n_anios_cal,media_cal,no_calculable
+qgrande,areal (Thiessen),areal,SPI,2026-11-01,,adimensional,,mm,11,27,291.7814814814815,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,2026-11-11,,adimensional,,mm,14,27,308.0777777777778,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,SPI,2026-11-21,-3.09,adimensional,78.22,mm,24,27,308.77777777777777,
+qgrande,areal (Thiessen),areal,SPI,2026-12-01,-3.09,adimensional,44.949999999999996,mm,25,28,279.25,
+qgrande,areal (Thiessen),areal,DSL_pct,2026-11-01,,percentil 0-100,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,2026-11-11,,percentil 0-100,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_pct,2026-11-21,100.0,percentil 0-100,16.0,dias secos,24,27,8.11111111111111,
+qgrande,areal (Thiessen),areal,DSL_pct,2026-12-01,96.42857142857143,percentil 0-100,19.0,dias secos,25,28,9.357142857142858,
+qgrande,areal (Thiessen),areal,DSL_anom,2026-11-01,,dias,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,2026-11-11,,dias,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
+qgrande,areal (Thiessen),areal,DSL_anom,2026-11-21,7.888888888888889,dias,16.0,dias secos,24,27,8.11111111111111,
+qgrande,areal (Thiessen),areal,DSL_anom,2026-12-01,9.642857142857142,dias,19.0,dias secos,25,28,9.357142857142858,
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,2026-11-01,,adimensional,,mm,11,27,291.7814814814815,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,2026-11-11,,adimensional,,mm,14,27,308.0777777777778,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,2026-11-21,-3.09,adimensional,78.22,mm,24,27,308.77777777777777,
+qgrande,Marmato Alcaldía - JDEGER,estacion,SPI,2026-12-01,-3.09,adimensional,44.949999999999996,mm,25,28,279.25,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,2026-11-01,,percentil 0-100,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,2026-11-11,,percentil 0-100,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,2026-11-21,100.0,percentil 0-100,16.0,dias secos,24,27,8.11111111111111,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_pct,2026-12-01,96.42857142857143,percentil 0-100,19.0,dias secos,25,28,9.357142857142858,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,2026-11-01,,dias,,dias secos,11,27,10.11111111111111,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,2026-11-11,,dias,,dias secos,14,27,8.851851851851851,ventana con menos de 24 dias con dato
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,2026-11-21,7.888888888888889,dias,16.0,dias secos,24,27,8.11111111111111,
+qgrande,Marmato Alcaldía - JDEGER,estacion,DSL_anom,2026-12-01,9.642857142857142,dias,19.0,dias secos,25,28,9.357142857142858,

@@ -1,0 +1,72 @@
+# ═══════════════════════════════════════════════════════════════════════════
+#  Río Tapias — configuración de cuenca
+#
+# ═══════════════════════════════════════════════════════════════════════════
+
+cuenca:
+  id: tapias
+  nombre: Río Tapias
+  # 335.5 km². El shapefile viene sin atributos (AREA_HA en 0, sin
+  # CODCUENCA), así que la geometría sirve pero no se puede cotejar contra
+  # la cartografía oficial. EPSG:9377.
+  poligono: data/cuencas/RioTapias.shp
+
+# ── Calibración: la normal climatológica ───────────────────────────────────
+# El archivo guarda la serie COMPLETA (1980-2025). El recorte a la normal lo
+# define `anios`, no el archivo: así cambiar de periodo no obliga a conseguir
+# datos de nuevo, y queda por escrito con qué se calculó.
+#
+# LIMITACIÓN CONOCIDA: La Cristalina no reportó entre 2019 y 2023 (550 días
+# seguidos sin dato; 2020 vacío por completo). Dentro de 1991-2020 la
+# cobertura es 92.2 %, y el 8.5 % de las ventanas de 30 días quedan en NaN.
+# En la práctica cada corte se calibra con 27-28 años, no 30. Se documenta,
+# no se rellena: completar el hueco con otra estación mezclaría climatologías
+# de fuentes distintas en una misma muestra.
+calibracion:
+  fuente: IDEAM
+  archivo: data/historico/historico_rio_tapias.csv
+  formato: csv_tapias           # fechas dd/mm/aaaa
+  anios: [1991, 2020]           # normal climatológica vigente para Colombia
+  estaciones_ppt:
+    # Una sola estación: sin Thiessen, se usa la serie directa.
+    - nombre: La Cristalina
+      columna: PPT_LaCristalina
+      x: null                   # TODO: longitud en grados decimales
+      y: null                   # TODO: latitud en grados decimales
+      z: null                   # TODO: cota en m s.n.m.
+  # El caudal de calibración está pendiente: la estación de La Paila queda
+  # aguas abajo del punto del SIMAC, así que sus caudales hay que transponerlos
+  # al punto de la estación operativa antes de poder calibrar el SSI. Ese
+  # análisis se hace aparte; aquí solo entrará la serie resultante.
+  estaciones_caudal: []
+
+# ── Operación: el dato con el que se calcula el valor del día ──────────────
+operacion:
+  fuente: SIMAC
+  # TODO: lista de estaciones SIMAC. Pueden estar fuera de la cuenca.
+  # Con dos o más se ponderan por Thiessen; con una, se usa directa.
+  estaciones_ppt: []
+  # TODO: estación de caudal del SIMAC (habilita el SSI cuando esté lista
+  # la serie de calibración transpuesta).
+  estaciones_caudal: []
+
+# ── Ventanas móviles ───────────────────────────────────────────────────────
+ventanas:
+  dias: 30                      # largo de la ventana que termina en el corte
+  min_validos_frac: 0.8         # 0.8 × 30 = 24 días con dato como mínimo
+  cortes_dias_mes: [1, 11, 21]  # tres cortes por mes
+  min_anios_calibracion: 25     # años mínimos en la muestra; si no, NaN
+
+# ── Indicadores a calcular ─────────────────────────────────────────────────
+# SSI entra cuando se resuelva la transposición de caudales de La Paila.
+# SPEI, ETP, ETR, IA y SDI están fuera de alcance por decisión metodológica.
+indicadores: [SPI, DSL, ONI, RONI]
+
+# ── ENSO ───────────────────────────────────────────────────────────────────
+# Mismo archivo para las dos cuencas: el ONI y el RONI son regionales.
+oni:
+  archivo: data/enso/oni_roni.csv   # TODO: lo genera src/descarga/corp_enso.py
+  rezagos_meses: [1, 2, 3]
+  # Solo los valores marcados como "observado" entran al cálculo;
+  # los de tipo "pronostico" se muestran aparte en el dashboard.
+  usar_pronostico_en_calculo: false

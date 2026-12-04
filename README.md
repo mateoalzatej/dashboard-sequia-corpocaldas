@@ -1,0 +1,123 @@
+# dashboard_sequia — INSPIRAGUA
+
+Sistema de alerta temprana de sequía para dos cuencas piloto de Caldas:
+**quebrada Grande** y **río Tapias**. Continúa el trabajo del contrato
+387-2025, que calculaba indicadores sobre series históricas cerradas; aquí los
+indicadores se calculan en **ventanas móviles** sobre datos que llegan cada
+semana.
+
+## Qué calcula
+
+Para cada cuenca, en los cortes del **1, 11 y 21** de cada mes, sobre la
+ventana de **30 días** que termina en el corte:
+
+| Indicador | Qué es | Unidad |
+|---|---|---|
+| `SPI` | lluvia acumulada en la ventana, estandarizada por gamma mixta | adimensional, recortado a ±3.09 |
+| `DSL_pct` | días secos (< 1 mm) de la ventana, como percentil de la climatología | 0–100 |
+| `DSL_anom` | los mismos días secos como anomalía respecto a la media | días |
+| `ONI` / `RONI` | índices del Niño 3.4, del CPC de la NOAA | adimensional |
+
+El principio es el mismo para todos: el valor del corte se agrega sobre
+`[t−29, t]` y se estandariza contra **la misma ventana calendario** en cada año
+del periodo de calibración. Así el indicador no arrastra estacionalidad.
+
+**Calibración:** 1991-2020, la normal climatológica vigente para Colombia, con
+series del IDEAM (`data/historico/`).
+**Operación:** estaciones del SIMAC, descargadas del CDIAC.
+
+Si una ventana no reúne los días con dato que exige el YAML, el corte sale como
+**no calculable**, con el motivo. No se rellena ni se sustituye por otra
+estación.
+
+## Cómo se corre
+
+Entorno: el venv de CORPOCALDAS (`CORPOCALDAS/.venv`). Dependencias en
+`requirements.txt`; la descarga usa `urllib` de la librería estándar.
+
+```bash
+# 1. pegar el token del CDIAC en config/cdiac_token.txt (una línea)
+#    el archivo está en .gitignore y no se sube nunca
+
+python src/descarga/corp_cdiac.py        # CDIAC -> data/raw/ y data/processed/
+python src/descarga/corp_enso.py         # NOAA  -> data/enso/oni_roni.csv
+python src/sequia/corp_indicadores.py    # cálculo -> salidas/
+```
+
+Los tres son idempotentes: se pueden volver a correr sin duplicar nada.
+`corp_cdiac.py` acumula en `data/raw/` y de la segunda corrida en adelante
+—con `FECHA_INICIO = None`— sigue desde el último dato que tenga en disco hasta
+ayer, así que resuelve solo el desfase de la actualización semanal del CDIAC.
+
+**Toda la configuración va en código o en YAML, nunca en argumentos de
+terminal.** Los parámetros metodológicos —periodo de calibración, largo de
+ventana, umbrales, días de corte— están en `config/<cuenca>.yaml`. Los
+operativos —rango de descarga, modo de cálculo— son constantes al principio de
+cada script, en un bloque marcado `Configuración (editar aquí)`.
+
+## Estructura
+
+```
+config/          un YAML por cuenca: parámetros metodológicos
+data/
+  cuencas/       polígonos (shapefile, EPSG:9377)
+  estaciones/    estaciones seleccionadas + catálogo completo del CDIAC
+  historico/     series de calibración del IDEAM (ver su README)
+  enso/          ONI y RONI acumulados
+  raw/           5 minutos como los entrega el CDIAC (no versionado)
+  processed/     diarios agregados (no versionado)
+src/
+  descarga/      corp_cdiac.py, corp_enso.py
+  sequia/        corp_ventanas.py (núcleo), corp_thiessen.py,
+                 corp_config.py, corp_indicadores.py
+salidas/         indicadores calculados y pesos de Thiessen usados
+tests/
+```
+
+## Validación
+
+`corp_ventanas.py` es el núcleo y está validado contra el pipeline del contrato
+387: con corte el último día de cada mes y ventana igual a los días del mes, el
+SPI por ventanas reproduce el SPI-1 de `climate_indices` sobre quebrada Grande
+1985-2024 — **r = 1.0000, MAE = 0.0019**, error máximo 0.0256, y coincidencia
+del 100 % en el umbral de SPI < −1 sobre 462 meses comparables.
+
+`corp_thiessen.py` se verifica contra geometría de respuesta conocida, y
+`corp_enso.py` contra la regla de que un pronóstico escrito a mano sobrevive
+hasta que el CPC publica el observado de esa temporada.
+
+```bash
+python -m pytest tests/ -v
+```
+
+## Thiessen dinámico
+
+Con dos o más estaciones disponibles, la serie areal se pondera por polígonos
+de Thiessen recortados con el límite de la cuenca. **Los polígonos se
+recalculan con el subconjunto de estaciones que tiene dato cada día**, no se
+renormalizan unos pesos fijos. No es lo mismo: si cae una estación, el área que
+atendía no se reparte en proporción a los pesos de las demás, se reparte según
+quién quede más cerca de cada punto del terreno. En un caso de prueba con tres
+estaciones asimétricas la diferencia entre los dos criterios es de media
+cuenca. Con una sola estación disponible, su peso es 1.
+
+Cada corrida escribe en `salidas/thiessen_<cuenca>.csv` los pesos que se usaron
+y cuántos días aplicó cada combinación. Sin eso no se puede auditar un valor
+después.
+
+## Estado
+
+**Río Tapias funciona.** Dos estaciones activas dentro de la cuenca —Neira
+Alcaldía (1973 m) y Río Tapias (825 m)— y los cuatro cortes de noviembre de
+2026 calculables. La serie areal saca los cuatro aunque Neira Alcaldía sola
+solo alcance tres: los días que esa falló los cubrió la otra.
+
+**Quebrada Grande está limitada.** De sus tres estaciones, una está muda desde
+septiembre de 2026, otra no está habilitada en el sistema de consultas del
+CDIAC, y la única que responde —Marmato Alcaldía— tiene problemas de medición
+conocidos y subregistra. Sus valores no son publicables hasta revisar la
+estación.
+
+**Fuera de alcance por ahora:** SSI (la estación Río Tapias solo entrega caudal
+en el 9.9 % de sus registros), y SPEI, ETP, ETR, IA y SDI por decisión
+metodológica.

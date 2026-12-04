@@ -1,0 +1,8 @@
+cuenca,station_sk,nombre,variable,lon,lat,cota_msnm,activa,simac_code_inventario,simac_code_api,station_type_id,net_id,measurements_per_day,inicio_operacion,observaciones
+qgrande,262,Marmato Alcaldía - JDEGER,precipitacion,-75.599167,5.476111,1310,si,174420417001,174420401001,17,14,,2020-12-03,"VERIFICADA con datos a 2026-12-02. Balancin de 0.254 mm. CUIDADO: estacion con problemas de medicion conocidos; subregistra. Reporte erratico: mediana 253 registros/dia, minimo 3. Sus valores de SPI no son publicables hasta revisar la estacion"
+qgrande,266,Supía Alcaldía - JDEGER,precipitacion,-75.649282,5.455,1186,no,177770417004,177770401004,17,14,,2020-11-30,"MUDA desde 2026-09: reporto sin interrupcion de 2021-02 a 2026-08. Reportar al SIMAC, es recuperable"
+qgrande,292,Río Supía - San Cayetano,precipitacion,-75.667778,5.454611,1215,no,,,2,6,288,2023-11-21,transmite 288/dia a tst_supia_cayetano pero query_syst_active=false: no consultable. Pedir habilitacion al SIMAC
+tapias,268,Neira Alcaldía - JDEGER,precipitacion,-75.521132,5.166788,1973,si,174860417003,174860401003,17,14,,2020-11-27,VERIFICADA con datos a 2026-12-02. Balancin de 0.254 mm
+tapias,3,Neira - Hogares Juveniles,precipitacion,-75.513306,5.156389,2053,no,174860301001,174860301001,1,6,288,2012-04-26,"MUDA desde 2026-05: ultimo dato en 2026-04, con huecos ya en 2025. Reportar al SIMAC"
+tapias,63,Río Tapias,precipitacion,-75.637742,5.222675,825,si,174860302002,174860302002,2,6,288,2013-07-18,VERIFICADA con datos a 2026-12-02. Balancin de 0.2 mm
+tapias,63,Río Tapias,caudal,-75.637742,5.222675,825,no,174860302002,174860302002,2,6,288,2013-07-18,solo 9.9% de los registros traen valor y 5 dias de 63 pasan el umbral: el SSI no es viable con este reporte. Valores vistos 0.76-2.37

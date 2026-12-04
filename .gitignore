@@ -1,0 +1,29 @@
+# ── Material de referencia que no debe publicarse ──────────────────────────
+# El notebook original de descarga (Franklin Andrés Lizarazo Muñoz) se queda
+# local: contiene una IP de la red interna y rutas personales de su máquina.
+# Su parte de CDIAC está reimplementada en src/descarga/corp_cdiac.py, que
+# documenta en su encabezado qué conserva de él.
+src/descarga/Descarga_Web.ipynb
+
+# ── Credenciales: nunca al repositorio ─────────────────────────────────────
+config/cdiac_token.txt
+config/credenciales.py
+.env
+
+# ── Datos descargados: se regeneran corriendo el codigo ────────────────────
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# ── Python ─────────────────────────────────────────────────────────────────
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# ── Sistema ────────────────────────────────────────────────────────────────
+Thumbs.db
+desktop.ini
+~$*

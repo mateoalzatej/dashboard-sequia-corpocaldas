@@ -1,0 +1,60 @@
+# ═══════════════════════════════════════════════════════════════════════════
+#  Quebrada Grande — configuración de cuenca
+#
+# ═══════════════════════════════════════════════════════════════════════════
+
+cuenca:
+  id: qgrande
+  nombre: Quebrada Grande
+  # Microcuenca "Q. Grande, Rodas", 19.9 km², vertiente del río Cauca
+  # (aferentes directos noroccidente). Shapefile en EPSG:9377; el código
+  # reproyecta según lo necesite.
+  poligono: data/cuencas/QGrande.shp
+
+# ── Calibración: la normal climatológica ───────────────────────────────────
+# El archivo guarda la serie COMPLETA (1985-2024). El recorte a la normal lo
+# define `anios`, no el archivo: así cambiar de periodo no obliga a conseguir
+# datos de nuevo, y queda por escrito con qué se calculó.
+calibracion:
+  fuente: IDEAM
+  archivo: data/historico/historico_q_grande.csv
+  formato: csv_qgrande          # fechas dd/mm/aaaa, "#N/D" como vacío
+  anios: [1991, 2020]           # normal climatológica vigente para Colombia
+  estaciones_ppt:
+    # Serie areal ya fusionada: una sola columna, sin Thiessen.
+    - nombre: PPT_cuenca
+      columna: PPT
+      x: null
+      y: null
+      z: null
+  estaciones_caudal: []
+
+# ── Operación: el dato con el que se calcula el valor del día ──────────────
+operacion:
+  fuente: SIMAC
+  # TODO: lista de estaciones SIMAC. Pueden estar fuera de la cuenca.
+  # Con dos o más se ponderan por Thiessen; con una, se usa directa.
+  estaciones_ppt: []
+  # Quebrada Grande no tiene caudal operativo (sin registro después de 2016):
+  # no se calcula SSI en esta cuenca.
+  estaciones_caudal: []
+
+# ── Ventanas móviles ───────────────────────────────────────────────────────
+ventanas:
+  dias: 30                      # largo de la ventana que termina en el corte
+  min_validos_frac: 0.8         # 0.8 × 30 = 24 días con dato como mínimo
+  cortes_dias_mes: [1, 11, 21]  # tres cortes por mes
+  min_anios_calibracion: 25     # años mínimos en la muestra; si no, NaN
+
+# ── Indicadores a calcular ─────────────────────────────────────────────────
+# SSI queda fuera: esta cuenca no tiene caudal operativo.
+# SPEI, ETP, ETR, IA y SDI están fuera de alcance por decisión metodológica.
+indicadores: [SPI, DSL, ONI, RONI]
+
+# ── ENSO ───────────────────────────────────────────────────────────────────
+oni:
+  archivo: data/enso/oni_roni.csv   # TODO: lo genera src/descarga/corp_enso.py
+  rezagos_meses: [1, 2, 3]
+  # Solo los valores marcados como "observado" entran al cálculo;
+  # los de tipo "pronostico" se muestran aparte en el dashboard.
+  usar_pronostico_en_calculo: false
