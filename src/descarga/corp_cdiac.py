@@ -65,6 +65,19 @@ INCLUIR_INACTIVAS: bool = False
 MIN_REGISTROS_DIA_FRAC: float = 0.8
 REGISTROS_DIA_DEFECTO: int = 288
 
+# Valores que una estacion emite pero que no son una medicion: codigos de
+# error, topes del sensor, constantes de fabrica. Se anulan al agregar a
+# diario, no al descargar: data/raw/ guarda lo que entrego la API, sin tocar.
+#
+# El 76.12 de la estacion Rio Tapias esta verificado (2026-12-04): aparece
+# como minimo exacto todos los dias, y la fraccion de lecturas clavadas ahi
+# paso del 0-12 % a comienzos de noviembre de 2026 al 62-92 % desde el 24.
+# El nivel real de ese rio esta entre 200 y 240 cm. El sensor se esta danando.
+VALORES_ESPURIOS: dict[tuple[int, str], tuple[float, ...]] = {
+    (63, "nivel"): (76.12,),
+    (63, "caudal"): (0.76,),     # es nivel/100, hereda el mismo tope
+}
+
 # Como se agrega cada variable al pasar de cinco minutos a dia.
 # La precipitacion del CDIAC es el acumulado del intervalo (valores multiplos
 # de 0.2 mm, la resolucion del balancin), por eso se suma.
@@ -348,7 +361,8 @@ def consultar(station_sk: int, variable: str, inicio: date, fin: date,
 
 # ── Agregacion a diario ────────────────────────────────────────────────────
 def agregar_diario(df: pd.DataFrame, variable: str,
-                   registros_esperados: int) -> pd.DataFrame:
+                   registros_esperados: int,
+                   station_sk: int | None = None) -> pd.DataFrame:
     """Pasa los registros de cinco minutos a una serie diaria.
 
     Un dia con menos de MIN_REGISTROS_DIA_FRAC de los registros esperados sale
@@ -360,12 +374,22 @@ def agregar_diario(df: pd.DataFrame, variable: str,
         df: salida de consultar(), con fecha_hora y la variable.
         variable: nombre de la columna de valores.
         registros_esperados: registros que deberia traer un dia completo.
+        station_sk: estacion, para saber que valores espurios anular.
 
     Returns:
         DataFrame indexado por fecha con el valor diario y el conteo de
         registros validos, sin huecos de fechas.
     """
     como = AGREGACION.get(variable, "media")
+    espurios = VALORES_ESPURIOS.get((station_sk, variable), ())
+    if espurios:
+        n_antes = df[variable].notna().sum()
+        df = df.copy()
+        df.loc[df[variable].isin(espurios), variable] = np.nan
+        n_fuera = n_antes - df[variable].notna().sum()
+        if n_fuera:
+            print(f"    anulados {n_fuera} registros espurios "
+                  f"({', '.join(str(e) for e in espurios)})")
     if df.empty:
         return pd.DataFrame(columns=[variable, "n_registros"],
                             index=pd.DatetimeIndex([], name="fecha"))
@@ -502,7 +526,7 @@ def main() -> None:
         esperados = fila.get("measurements_per_day")
         esperados = (int(esperados) if pd.notna(esperados)
                      else REGISTROS_DIA_DEFECTO)
-        diario = agregar_diario(completo, variable, esperados)
+        diario = agregar_diario(completo, variable, esperados, station_sk=sk)
 
         ruta_dia.parent.mkdir(parents=True, exist_ok=True)
         diario.to_csv(ruta_dia)
