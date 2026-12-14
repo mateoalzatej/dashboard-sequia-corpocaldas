@@ -108,6 +108,38 @@ class _Captura:
         self._resto = ""
 
 
+def _correr(modulo: str):
+    """Devuelve una funcion que importa el modulo y corre su main().
+
+    El import va aqui dentro a proposito. Si se hace fuera, una libreria que
+    falte revienta la corrida entera con un traceback, aunque el diseno diga
+    que los pasos estan aislados: fue lo que paso el 14 de diciembre de 2026,
+    cuando se ejecuto con el interprete equivocado y la falta de PyYAML tumbo
+    todo en vez de fallar solo el paso del calculo.
+
+    Args:
+        modulo: nombre del modulo, que debe tener una funcion main().
+
+    Returns:
+        Una funcion sin argumentos, lista para pasarle a _paso().
+    """
+    def correr() -> None:
+        import importlib
+        try:
+            mod = importlib.import_module(modulo)
+        except ModuleNotFoundError as e:
+            raise RuntimeError(
+                f"Falta la libreria '{e.name}', que {modulo} necesita.\n"
+                f"  El interprete en uso es: {sys.executable}\n"
+                "  Si no es el entorno del proyecto, correr actualizar.bat, "
+                "que lo escoge solo.\n"
+                "  Si si lo es, instalar lo que falta: "
+                "pip install -r requirements.txt"
+            ) from e
+        mod.main()
+    return correr
+
+
 def _paso(nombre: str, funcion) -> tuple[bool, float, str]:
     """Corre un paso aislando su error.
 
@@ -276,19 +308,15 @@ def main() -> int:
     resultados: dict[str, tuple[bool, float, str]] = {}
 
     if DESCARGAR_CDIAC:
-        import corp_cdiac
-        resultados["cdiac"] = _paso("descarga CDIAC", corp_cdiac.main)
+        resultados["cdiac"] = _paso("descarga CDIAC", _correr("corp_cdiac"))
     if DESCARGAR_ENSO:
-        import corp_enso
-        resultados["enso"] = _paso("descarga ONI/RONI", corp_enso.main)
+        resultados["enso"] = _paso("descarga ONI/RONI", _correr("corp_enso"))
     if CALCULAR:
-        import corp_indicadores
         resultados["indicadores"] = _paso("calculo de indicadores",
-                                          corp_indicadores.main)
+                                          _correr("corp_indicadores"))
     if GENERAR_TABLERO:
-        import corp_tablero
         resultados["tablero"] = _paso("generacion del tablero",
-                                      corp_tablero.main)
+                                      _correr("corp_tablero"))
 
     log.info("")
     log.info("=" * 70)
