@@ -88,7 +88,8 @@ def _validar(cfg: Any, cuenca_id: str, ruta: Path) -> None:
             raise ValueError(f"{ruta.name}: {mensaje}")
 
     exigir(isinstance(cfg, dict), "el YAML no contiene un diccionario")
-    for seccion in ("cuenca", "calibracion", "ventanas", "indicadores"):
+    for seccion in ("cuenca", "calibracion", "ventanas", "confianza",
+                    "indicadores"):
         exigir(seccion in cfg, f"falta la seccion '{seccion}'")
 
     exigir(cfg["cuenca"].get("id") == cuenca_id,
@@ -123,6 +124,10 @@ def _validar(cfg: Any, cuenca_id: str, ruta: Path) -> None:
     exigir(all(int(d) in DIAS_MES_VALIDOS for d in v["cortes_dias_mes"]),
            f"ventanas.cortes_dias_mes debe estar entre 1 y 28: "
            f"{v['cortes_dias_mes']}")
+    q = (cfg["confianza"] or {}).get("cuantil_faltantes")
+    exigir(q is not None, "falta confianza.cuantil_faltantes")
+    exigir(0 < float(q) <= 1,
+           f"confianza.cuantil_faltantes fuera de (0, 1]: {q}")
     n_anios = int(anios[1]) - int(anios[0]) + 1
     exigir(int(v["min_anios_calibracion"]) <= n_anios,
            f"ventanas.min_anios_calibracion ({v['min_anios_calibracion']}) es "

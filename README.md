@@ -40,6 +40,26 @@ Si una ventana no reúne los días con dato que exige el YAML, el corte sale com
 **no calculable**, con el motivo. No se rellena ni se sustituye por otra
 estación.
 
+### Confianza del SPI
+
+Con 24 a 29 días de 30 el SPI se calcula, pero los días que faltan cuentan como
+si no hubiera llovido. Cada corte se revisa solo, siempre con la misma regla:
+
+1. Se busca cuánto llovió en **esas mismas fechas** en cada año de calibración
+   y se toma el percentil 90 (`confianza.cuantil_faltantes` en el YAML).
+2. Se recalcula el SPI sumando esa lluvia.
+3. Si la categoría no cambia, el valor es **firme**. Si cambia, es
+   **preliminar**, y el tablero lo dibuja con barra punteada.
+
+Probado quitando 2, 4 y 6 días a ventanas completas de 1991-2020: los firmes
+resultan en otra categoría entre el 2.5 y el 5 % de las veces, los preliminares
+entre el 30 y el 64 %.
+
+**Que un valor sea extremo o no tenga antecedentes no lo vuelve preliminar.** El
+tope de ±3.09 se publica como «≤ -3.09» porque ahí el número es una cota. La
+regla solo evalúa los días faltantes: no detecta un pluviómetro que mida mal;
+para eso hay que contrastarlo con estaciones vecinas.
+
 ## Cómo se corre
 
 Entorno: el venv de CORPOCALDAS (`CORPOCALDAS/.venv`). Dependencias en

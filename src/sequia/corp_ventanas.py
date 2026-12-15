@@ -30,6 +30,9 @@ from scipy import stats
 SPI_LIMITE = 3.09          # mismo recorte que climate_indices
 UMBRAL_DIA_SECO_MM = 1.0   # día sin lluvia: PPT < 1 mm
 
+# Límites entre categorías del SPI (escala de la OMM), de más seco a más húmedo.
+LIMITES_SPI = (-2.0, -1.5, -1.0, 1.0, 1.5, 2.0)
+
 
 # ── Agregación ─────────────────────────────────────────────────────────────
 
@@ -122,6 +125,95 @@ ESTANDARIZADORES = {
     "z": estandarizar_z,
     "percentil": percentil_empirico,
 }
+
+
+# ── Confianza: ¿los días faltantes cambian la lectura? ─────────────────────
+
+def clase_spi(v: float) -> int:
+    """Categoría del SPI como entero: 0 extremadamente seco … 6 extremadamente húmedo."""
+    return int(np.digitize(v, LIMITES_SPI))
+
+
+def lluvia_posible_faltantes(serie_op: pd.Series, serie_cal: pd.Series,
+                             fecha_corte, dias: int, cal: tuple[int, int],
+                             cuantil: float) -> float:
+    """Lluvia que pudo caer en los días de la ventana que no tienen dato.
+
+    Suma, en cada año de calibración, la lluvia de esas mismas fechas
+    calendario, y devuelve el cuantil pedido de esos totales. Con 0.90 es un
+    techo alto: solo uno de cada diez años llovió más en esos días.
+
+    Args:
+        serie_op: Serie diaria operativa.
+        serie_cal: Serie diaria de calibración.
+        fecha_corte: Último día de la ventana.
+        dias: Largo de la ventana.
+        cal: Años inicial y final de calibración (inclusive).
+        cuantil: Cuantil de los totales históricos, entre 0 y 1.
+
+    Returns:
+        Milímetros. 0.0 si no falta ningún día, NaN si ningún año de
+        calibración tiene completas esas fechas.
+    """
+    t = pd.Timestamp(fecha_corte)
+    ventana = pd.date_range(t - pd.Timedelta(days=dias - 1), t, freq="D")
+    op = serie_op.reindex(ventana)
+    # posición de cada día faltante, contada hacia atrás desde el corte
+    atras = [(t - d).days for d in ventana[op.isna()]]
+    if not atras:
+        return 0.0
+    totales = []
+    for y in range(cal[0], cal[1] + 1):
+        ty = _misma_fecha(t, y)
+        v = serie_cal.reindex([ty - pd.Timedelta(days=k) for k in atras])
+        if v.notna().all():
+            totales.append(float(v.sum()))
+    return float(np.quantile(totales, cuantil)) if totales else np.nan
+
+
+def evaluar_confianza(df: pd.DataFrame, serie_cal: pd.Series,
+                      serie_op: pd.Series, dias: int, min_validos: int,
+                      cal: tuple[int, int], cuantil: float) -> pd.DataFrame:
+    """Marca los cortes del SPI cuya categoría depende de los días faltantes.
+
+    Calcula el SPI dos veces: con los días faltantes en cero (el que se
+    publica) y con la lluvia que pudo caer en ellos. Si ambos caen en la misma
+    categoría, la lectura es "firme"; si no, es "preliminar".
+
+    Que un valor sea extremo, o que no se haya registrado antes, NO lo vuelve
+    preliminar: una sequía sin precedentes es justo lo que hay que detectar.
+
+    Args:
+        df: Salida de calcular_indicador() para el SPI.
+        serie_cal: Serie diaria de calibración.
+        serie_op: Serie diaria operativa.
+        dias: Largo de la ventana.
+        min_validos: Mínimo de días con dato en la ventana.
+        cal: Años de calibración.
+        cuantil: Cuantil de la lluvia posible en los días faltantes.
+
+    Returns:
+        El mismo DataFrame con valor_techo (SPI si hubiera llovido en los días
+        faltantes) y confianza ("firme", "preliminar" o vacío sin valor).
+    """
+    agg_cal = agregar_ventana(serie_cal, dias, min_validos, "suma")["valor"]
+    techos, confianzas = [], []
+    for f in df.itertuples():
+        if not np.isfinite(f.valor):
+            techos.append(np.nan)
+            confianzas.append("")
+            continue
+        extra = lluvia_posible_faltantes(serie_op, serie_cal, f.fecha_corte,
+                                         dias, cal, cuantil)
+        techo = (estandarizar_gamma(
+                     f.valor_bruto + extra,
+                     muestra_calibracion(agg_cal, f.fecha_corte, cal))
+                 if np.isfinite(extra) else np.nan)
+        techos.append(techo)
+        # sin techo calculable no se puede afirmar que la lectura sea firme
+        firme = np.isfinite(techo) and clase_spi(techo) == clase_spi(f.valor)
+        confianzas.append("firme" if firme else "preliminar")
+    return df.assign(valor_techo=techos, confianza=confianzas)
 
 
 # ── Cálculo para una lista de cortes ───────────────────────────────────────

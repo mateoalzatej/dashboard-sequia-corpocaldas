@@ -33,6 +33,7 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "src" / "sequia"))
 
 import corp_config as C  # noqa: E402
+import corp_ventanas as V  # noqa: E402
 
 # ── Configuracion (editar aqui) ────────────────────────────────────────────
 CUENCAS: tuple[str, ...] = ("qgrande", "tapias")
@@ -94,6 +95,19 @@ def categoria_spi(v: float) -> tuple[str, str]:
     return "Normal", "#cbd5e1"
 
 
+def texto_spi(v: float) -> str:
+    """Valor del SPI para mostrar; en el tope del calculo usa ≤ o ≥.
+
+    El indice se recorta a ±3.09, asi que ahi el numero es una cota y no una
+    medida: publicar "-3.09" a secas aparenta una precision que no tiene.
+    """
+    if v <= -V.SPI_LIMITE:
+        return f"≤ -{V.SPI_LIMITE}"
+    if v >= V.SPI_LIMITE:
+        return f"≥ +{V.SPI_LIMITE}"
+    return f"{v:+.2f}"
+
+
 # ── Graficos en SVG ────────────────────────────────────────────────────────
 def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
             cero_al_medio: bool = True, media: list[float] | None = None,
@@ -103,6 +117,8 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
     Args:
         datos: lista de {etiqueta, valor, color, titulo}. valor None dibuja
             una barra vacia, que es como se muestran los cortes sin calcular.
+            Opcionales: preliminar (True dibuja la barra en contorno) y texto
+            (reemplaza la etiqueta numerica).
         alto: alto del area de dibujo en px.
         ancho_barra: ancho de cada barra con su separacion.
         cero_al_medio: True ubica el cero segun el rango (para el SPI, que es
@@ -153,11 +169,14 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
             top, h = (yv, y0 - yv) if v >= 0 else (y0, yv - y0)
             partes.append(
                 f'<rect x="{cx - bw/2:.1f}" y="{top:.1f}" width="{bw:.1f}" '
-                f'height="{max(h, 1.5):.1f}" fill="{d["color"]}" rx="2">'
-                f'<title>{titulo}</title></rect>')
+                f'height="{max(h, 1.5):.1f}" fill="{d["color"]}" rx="2"'
+                + (f' fill-opacity=".22" stroke="{d["color"]}" '
+                   f'stroke-width="1.5" stroke-dasharray="4 2"'
+                   if d.get("preliminar") else "")
+                + f'><title>{titulo}</title></rect>')
             ty = top - 5 if v >= 0 else top + h + 13
             partes.append(f'<text x="{cx:.1f}" y="{ty:.1f}" class="val">'
-                          f'{formato.format(v)}</text>')
+                          f'{d.get("texto") or formato.format(v)}</text>')
         partes.append(f'<text x="{cx:.1f}" y="{alto + 16:.1f}" class="et">'
                       f'{html.escape(d["etiqueta"][:5])}</text>')
         partes.append(f'<text x="{cx:.1f}" y="{alto + 30:.1f}" class="et2">'
@@ -333,6 +352,15 @@ def _tarjeta(titulo: str, valor: str, pie: str, color: str) -> str:
             f'<div class="tar-p">{pie}</div></div>')
 
 
+def _respaldo(f: pd.Series, dias: int) -> str:
+    """Con cuantos dias y estaciones se calculo un corte del SPI."""
+    txt = f'{f["n_validos"]:.0f} de {dias} días con registro'
+    n = f.get("n_estaciones")
+    if pd.notna(n):
+        txt += f', {n:.0f} {"estación" if n == 1 else "estaciones"}'
+    return txt
+
+
 def _panel_cuenca(cuenca_id: str) -> str:
     """Arma el bloque HTML de una cuenca."""
     cfg = C.cargar_cuenca(cuenca_id)
@@ -357,12 +385,15 @@ def _panel_cuenca(cuenca_id: str) -> str:
     if not ok_spi.empty:
         u = ok_spi.iloc[-1]
         catn, catc = categoria_spi(float(u["valor"]))
+        if u.get("confianza") == "preliminar":
+            catn += " (preliminar)"
         tarjetas.append(_tarjeta(
-            "SPI-30 días", f'{u["valor"]:+.2f}',
+            "SPI-30 días", texto_spi(float(u["valor"])),
             f'{catn}<br><span class="min">'
             f'{_periodo(u["fecha_corte"], int(v["dias"]))}<br>'
             f'llovieron {u["valor_bruto"]:.0f} mm, media '
-            f'{u["media_cal"]:.0f} mm</span>', catc))
+            f'{u["media_cal"]:.0f} mm<br>'
+            f'{_respaldo(u, int(v["dias"]))}</span>', catc))
     ok_dsl = dsl[dsl["valor"].notna()]
     if not ok_dsl.empty:
         u = ok_dsl.iloc[-1]
@@ -387,8 +418,13 @@ def _panel_cuenca(cuenca_id: str) -> str:
                                     f'{f["no_calculable"]}'})
         else:
             catn, catc = categoria_spi(float(f["valor"]))
+            prel = f.get("confianza") == "preliminar"
+            if prel:
+                catn += " (preliminar)"
             d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
                           "valor": float(f["valor"]), "color": catc,
+                          "preliminar": prel,
+                          "texto": texto_spi(float(f["valor"])),
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: {catn}. '
                                     f'{f["valor_bruto"]:.1f} mm frente a una '
                                     f'media de {f["media_cal"]:.1f} mm'})
@@ -457,11 +493,17 @@ def _panel_cuenca(cuenca_id: str) -> str:
                    f'calcular: {html.escape(str(motivo))}. Aparecen en gris, '
                    f'no como cero.</p>')
 
+    pie_prel = ""
+    if any(d.get("preliminar") for d in d_spi):
+        pie_prel = ('<p class="leyenda">Barra punteada: valor preliminar. A la '
+                    'ventana le faltan días y, si en ellos llovió, la '
+                    'categoría cambiaría.</p>')
+
     return f"""<section class="cuenca">
 {cab}
 <div class="tarjetas">{"".join(tarjetas)}</div>
 <div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True,
-   ancho_barra=38)}</div>
+   ancho_barra=38)}{pie_prel}</div>
 <div class="g"><h3>Días sin lluvia en la ventana</h3>
   {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}",
            ancho_barra=38)}

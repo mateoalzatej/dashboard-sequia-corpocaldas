@@ -46,6 +46,14 @@ ventanas:
   cortes_dias_mes: [1, 11, 21]  # tres cortes por mes
   min_anios_calibracion: 25     # años mínimos en la muestra; si no, NaN
 
+# ── Confianza del SPI ──────────────────────────────────────────────────────
+# Un corte con días faltantes se publica como "preliminar" solo si la lluvia
+# que pudo caer en esos días cambiaría su categoría. Esa lluvia es el cuantil
+# de lo que llovió en esas mismas fechas en los años de calibración.
+# Que el valor sea extremo o inédito no lo vuelve preliminar.
+confianza:
+  cuantil_faltantes: 0.90
+
 # ── Indicadores a calcular ─────────────────────────────────────────────────
 # SSI queda fuera: esta cuenca no tiene caudal operativo.
 # SPEI, ETP, ETR, IA y SDI están fuera de alcance por decisión metodológica.
