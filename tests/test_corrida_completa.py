@@ -79,6 +79,7 @@ def corrida(tmp_path_factory):
 def test_corre_sin_nada_previo(corrida):
     destino, r = corrida
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    assert "nan" not in r.stdout.lower().split("estado de las estaciones")[-1]
     for cuenca in ("qgrande", "tapias"):
         df = pd.read_csv(destino / "salidas" / f"indicadores_{cuenca}_operacion.csv")
         spi = df[(df["indicador"] == "SPI") & (df["tipo"] == "areal")]

@@ -332,11 +332,11 @@ def main() -> int:
     silencios = revisar_silencios()
     for _, f in silencios.iterrows():
         marca = "  <== AVISO" if f["estado"] == "AVISO" else ""
-        log.info("  %-10s %-32s %-14s ultimo %s, %s dias%s",
-                 f["cuenca"], str(f["estacion"])[:32], f["variable"],
-                 f["ultimo_dato"] or "nunca",
-                 f["dias_callada"] if f["dias_callada"] is not None else "?",
-                 marca)
+        # pandas pasa los None a NaN, asi que se pregunta con isna()
+        cuando = ("sin datos" if pd.isna(f["dias_callada"]) else
+                  f"ultimo {f['ultimo_dato']}, {int(f['dias_callada'])} dias")
+        log.info("  %-10s %-32s %-14s %s%s", f["cuenca"],
+                 str(f["estacion"])[:32], f["variable"], cuando, marca)
     avisos = silencios[silencios["estado"] == "AVISO"]
     if not avisos.empty:
         log.warning("  %d estacion(es) llevan %d dias o mas sin reportar. "
