@@ -26,9 +26,18 @@ from datetime import date, timedelta
 sys.path[:0] = ["src", "src/descarga", "src/sequia", "src/dashboard"]
 import corp_cdiac, corp_enso
 
+# Una muda desde hace 60 dias, otra que no se puede consultar y una sin datos.
+HOY = date.today()
+CALLA = {"266": HOY - timedelta(days=60)}
+
 def cdiac(url, payload, *a, **k):
+    if payload["station_sk"] == "292":
+        raise RuntimeError("estacion no habilitada")
+    if payload["station_sk"] == "3":
+        return {"data": [], "last_page": 1}
     ini, fin = (date.fromisoformat(payload[c]) for c in ("init_date", "finish_date"))
     var, filas, d = payload["variables"][0], [], ini
+    fin = min(fin, CALLA.get(payload["station_sk"], fin))
     while d <= fin:
         azar = random.Random(f"{payload['station_sk']}{d}")
         lluvia = azar.choice([0, 0, 4.0, 12.0])
@@ -75,6 +84,18 @@ def test_corre_sin_nada_previo(corrida):
         spi = df[(df["indicador"] == "SPI") & (df["tipo"] == "areal")]
         assert spi["valor"].notna().any()
         assert set(spi["confianza"]) == {"firme"}      # no faltan días
+
+
+def test_las_estaciones_entran_y_salen_solas(corrida):
+    """Nadie marca cuáles están activas: lo dicen los datos."""
+    destino, _ = corrida
+    df = pd.read_csv(destino / "salidas" / "indicadores_qgrande_operacion.csv")
+    n = df[(df["indicador"] == "SPI") & (df["tipo"] == "areal")]["n_estaciones"]
+    assert n.iloc[0] == 2        # Supía todavía reportaba
+    assert n.iloc[-1] == 1       # ya no
+    tablero = (destino / "dashboard" / "corp_tablero_sequia.html").read_text("utf-8")
+    assert "días sin reportar" in tablero and "sin datos" in tablero
+    assert "Una sola estación" in tablero
 
 
 def test_el_tablero_no_publica_notas_escritas_a_mano(corrida):

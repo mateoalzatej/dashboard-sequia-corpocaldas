@@ -203,7 +203,7 @@ después.
 
 ## Estado
 
-**Río Tapias funciona.** Dos estaciones activas dentro de la cuenca —Neira
+**Río Tapias funciona.** Dos estaciones reportando dentro de la cuenca —Neira
 Alcaldía (1973 m) y Río Tapias (825 m)— y los cuatro cortes de noviembre de
 2026 calculables. La serie areal saca los cuatro aunque Neira Alcaldía sola
 solo alcance tres: los días que esa falló los cubrió la otra.

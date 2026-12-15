@@ -5,9 +5,16 @@
 fila por estación y variable. Las columnas de la izquierda se llenan a mano;
 `station_sk`, `nombre`, `station_type_id` y `net_id` salen del catálogo.
 
-La columna `activa` decide si la estación se descarga y se usa: solo `si`
-entra. Las que están en `no` se conservan a propósito, con el motivo en
-`observaciones`, para no volver a investigar por qué se descartaron.
+Todas las estaciones de la lista se consultan en cada corrida, y no hay que
+marcar cuáles están activas. Si una no reporta, no aporta días y los pesos de
+Thiessen se recalculan sin ella; cuando vuelve a reportar, entra sola. Para
+agregar una estación basta con añadir su fila.
+
+`observaciones` es para quien mantiene la lista: ningún script la lee.
+
+La estación Río Tapias no lleva fila de `caudal` a propósito. Esa columna de la
+API es el nivel dividido por 100, no un caudal (verificado el 2026-12-04, 286 de
+286 registros). El detalle está en `config/tapias.yaml`.
 
 ## `cdiac_catalogo_estaciones.csv`
 **Generado, no editar.** Las 144 estaciones que publica el CDIAC, con los 36

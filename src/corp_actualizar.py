@@ -14,7 +14,7 @@ con los datos de la semana pasada y la bitacora lo dice. Lo que nunca pasa es
 que un paso roto deje el resultado anterior pisado a medias: cada modulo
 escribe su archivo completo o no lo toca.
 
-Ademas revisa cuanto lleva callada cada estacion activa. Una estacion muda no
+Ademas revisa cuanto lleva callada cada estacion. Una estacion muda no
 rompe nada -el indicador sale como no calculable- pero si nadie mira la
 bitacora, puede pasar meses asi. Eso ya ocurrio dos veces en este proyecto.
 
@@ -180,31 +180,30 @@ def _paso(nombre: str, funcion) -> tuple[bool, float, str]:
 
 
 def revisar_silencios() -> pd.DataFrame:
-    """Mira cuanto lleva sin reportar cada estacion activa.
+    """Mira cuanto lleva sin reportar cada estacion de la lista.
 
     Returns:
         DataFrame con cuenca, estacion, variable, ultimo dato y dias callada.
-        Vacio si no hay estaciones activas con archivo en disco.
+        Una estacion que nunca ha entregado datos sale como "sin datos".
     """
     inv = pd.read_csv(RAIZ / "data" / "estaciones" / "estaciones_simac.csv",
                       dtype={"station_sk": "Int64"})
-    activas = inv[inv["activa"].astype(str).str.strip().str.lower() == "si"]
 
     filas = []
-    for _, f in activas.iterrows():
+    for _, f in inv.iterrows():
         ruta = (RAIZ / "data" / "processed"
                 / f"diario_{int(f['station_sk'])}_{f['variable']}.csv")
         if not ruta.exists():
             filas.append({"cuenca": f["cuenca"], "estacion": f["nombre"],
                           "variable": f["variable"], "ultimo_dato": None,
-                          "dias_callada": None, "estado": "sin archivo"})
+                          "dias_callada": None, "estado": "sin datos"})
             continue
         s = pd.read_csv(ruta, parse_dates=["fecha"], index_col="fecha")
         s = s[f["variable"]].dropna()
         if s.empty:
             filas.append({"cuenca": f["cuenca"], "estacion": f["nombre"],
                           "variable": f["variable"], "ultimo_dato": None,
-                          "dias_callada": None, "estado": "sin datos validos"})
+                          "dias_callada": None, "estado": "sin datos"})
             continue
         ultimo = s.index.max().date()
         dias = (date.today() - ultimo).days
@@ -325,7 +324,7 @@ def main() -> int:
 
     log.info("")
     log.info("=" * 70)
-    log.info("ESTADO DE LAS ESTACIONES ACTIVAS")
+    log.info("ESTADO DE LAS ESTACIONES")
     log.info("=" * 70)
     silencios = revisar_silencios()
     for _, f in silencios.iterrows():

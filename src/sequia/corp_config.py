@@ -188,10 +188,10 @@ def serie_calibracion(cfg: dict[str, Any]) -> pd.Series:
 
 def series_operativas(cfg: dict[str, Any],
                       variable: str = "precipitacion") -> dict[str, pd.Series]:
-    """Carga las series diarias operativas de las estaciones activas.
+    """Carga las series diarias operativas de las estaciones de la cuenca.
 
     Lee data/estaciones/estaciones_simac.csv, se queda con las filas de esta
-    cuenca marcadas activa=si, y para cada una abre el diario que dejo
+    cuenca, y para cada una abre el diario que dejo
     corp_cdiac.py. Una estacion sin archivo se omite con aviso: la regla es
     que si no hay dato, el indicador no se calcula, no que se reemplace.
 
@@ -201,15 +201,14 @@ def series_operativas(cfg: dict[str, Any],
 
     Returns:
         Diccionario {nombre de estacion: serie diaria}. Vacio si ninguna
-        estacion activa tiene datos en disco.
+        estacion tiene datos en disco.
     """
     raiz = raiz_proyecto()
     cuenca_id = cfg["cuenca"]["id"]
     inv = pd.read_csv(raiz / "data" / "estaciones" / "estaciones_simac.csv",
                       dtype={"station_sk": "Int64"})
     sel = inv[(inv["cuenca"] == cuenca_id)
-              & (inv["variable"] == variable)
-              & (inv["activa"].astype(str).str.strip().str.lower() == "si")]
+              & (inv["variable"] == variable)]
 
     series: dict[str, pd.Series] = {}
     for _, fila in sel.iterrows():
@@ -252,7 +251,7 @@ def poligono_cuenca(cfg: dict[str, Any]):
 
 def puntos_estaciones(cfg: dict[str, Any],
                       variable: str = "precipitacion") -> dict[str, Any]:
-    """Coordenadas de las estaciones activas, proyectadas a EPSG:9377.
+    """Coordenadas de las estaciones de la cuenca, proyectadas a EPSG:9377.
 
     Args:
         cfg: configuracion de la cuenca.
@@ -268,8 +267,7 @@ def puntos_estaciones(cfg: dict[str, Any],
         raiz_proyecto() / "data" / "estaciones" / "estaciones_simac.csv",
         dtype={"station_sk": "Int64"})
     sel = inv[(inv["cuenca"] == cfg["cuenca"]["id"])
-              & (inv["variable"] == variable)
-              & (inv["activa"].astype(str).str.strip().str.lower() == "si")]
+              & (inv["variable"] == variable)]
     sel = sel.dropna(subset=["lon", "lat"])
     if sel.empty:
         return {}

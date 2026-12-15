@@ -38,6 +38,7 @@ import corp_ventanas as V  # noqa: E402
 # ── Configuracion (editar aqui) ────────────────────────────────────────────
 CUENCAS: tuple[str, ...] = ("qgrande", "tapias")
 MESES_A_MOSTRAR: int = 3
+DIAS_REPORTANDO: int = 7      # el CDIAC actualiza cada semana
 SALIDA = "dashboard/corp_tablero_sequia.html"
 
 # Escala de la OMM para el SPI. Son categorias descriptivas del indice, no
@@ -324,7 +325,6 @@ def _estaciones(cuenca_id: str, corte: pd.Timestamp,
     inv = inv[(inv["cuenca"] == cuenca_id) & (inv["variable"] == "precipitacion")]
     filas = []
     for _, f in inv.iterrows():
-        activa = str(f["activa"]).strip().lower() == "si"
         ultimo, dias, validos, registros = None, None, 0, None
         ruta = (RAIZ / "data" / "processed"
                 / f"diario_{int(f['station_sk'])}_precipitacion.csv")
@@ -340,7 +340,7 @@ def _estaciones(cuenca_id: str, corte: pd.Timestamp,
                 ultimo = s.index.max().date()
                 dias = (date.today() - ultimo).days
         filas.append({"nombre": f["nombre"], "cota": f["cota_msnm"],
-                      "activa": activa, "ultimo": ultimo, "dias": dias,
+                      "ultimo": ultimo, "dias": dias,
                       "validos": validos, "registros": registros})
     return pd.DataFrame(filas)
 
@@ -473,11 +473,14 @@ def _panel_cuenca(cuenca_id: str) -> str:
     est = _estaciones(cuenca_id, df["fecha_corte"].max(), n_dias)
     filas_est = []
     for _, f in est.iterrows():
-        if f["activa"]:
-            estado = (f'<span class="ok">reportando</span>' if (f["dias"] or 99) <= 7
-                      else f'<span class="mal">{f["dias"]} días sin reportar</span>')
+        # el estado sale de la fecha del ultimo dato, no de una marca a mano
+        if pd.isna(f["dias"]):
+            estado = '<span class="off">sin datos</span>'
+        elif f["dias"] <= DIAS_REPORTANDO:
+            estado = '<span class="ok">reportando</span>'
         else:
-            estado = '<span class="off">fuera de operación</span>'
+            estado = (f'<span class="mal">{int(f["dias"])} días sin '
+                      'reportar</span>')
         filas_est.append(
             f'<tr><td>{html.escape(str(f["nombre"]))}</td>'
             f'<td class="num">{f["cota"]} m</td><td>{estado}</td>'
@@ -502,7 +505,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
 
     # Se deduce de los datos de la ultima ventana, no de notas escritas.
     aviso = ""
-    usadas = est[est["activa"] & (est["validos"] > 0)]
+    usadas = est[est["validos"] > 0]
     if len(usadas) == 1:
         e = usadas.iloc[0]
         aviso = ('<div class="aviso"><strong>Una sola estación.</strong> El '
