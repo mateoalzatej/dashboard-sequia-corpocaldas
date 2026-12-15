@@ -40,20 +40,34 @@ Si una ventana no reúne los días con dato que exige el YAML, el corte sale com
 **no calculable**, con el motivo. No se rellena ni se sustituye por otra
 estación.
 
+### Ventanas incompletas
+
+A una ventana le pueden faltar hasta 6 de los 30 días. Para que un día sin dato
+no cuente como un día sin lluvia, la lluvia y los días secos se llevan a la
+ventana completa, × 30 / días con dato, igual en la operación que en la
+climatología (`ventanas.escalar_faltantes` en el YAML). No se inventa ningún
+dato diario: solo se ajusta el total. El CSV guarda lo medido en `valor_bruto` y
+lo que se comparó en `valor_equivalente`; el tablero muestra lo medido.
+
+Quitando 6 días a ventanas completas de 1991-2020, el SPI sin escalar queda en
+promedio 0.56 más seco en quebrada Grande y 0.42 en Tapias. Escalado, el sesgo
+es de 0.01 y 0.04, aunque cada corte conserva un error medio de 0.31 y 0.25.
+
 ### Confianza del SPI
 
-Con 24 a 29 días de 30 el SPI se calcula, pero los días que faltan cuentan como
-si no hubiera llovido. Cada corte se revisa solo, siempre con la misma regla:
+Cada corte con días faltantes se revisa solo, siempre con la misma regla:
 
-1. Se busca cuánto llovió en **esas mismas fechas** en cada año de calibración
-   y se toma el percentil 90 (`confianza.cuantil_faltantes` en el YAML).
-2. Se recalcula el SPI sumando esa lluvia.
-3. Si la categoría no cambia, el valor es **firme**. Si cambia, es
-   **preliminar**, y el tablero lo dibuja con barra punteada.
+1. Se calcula el SPI como si no hubiera llovido en los días sin dato.
+2. Se calcula como si hubiera llovido mucho: el percentil 90 de lo que cayó en
+   **esas mismas fechas** en los años de calibración
+   (`confianza.cuantil_faltantes` en el YAML).
+3. Si esos dos valores y el publicado caen en la misma categoría, es **firme**.
+   Si no, es **preliminar**, y el tablero lo dibuja con barra punteada.
 
-Probado quitando 2, 4 y 6 días a ventanas completas de 1991-2020: los firmes
-resultan en otra categoría entre el 2.5 y el 5 % de las veces, los preliminares
-entre el 30 y el 64 %.
+En la misma prueba, con 2, 4 y 6 días faltantes, la categoría resultó
+equivocada en el 1 a 3 % de los firmes y en el 32 a 40 % de los preliminares.
+Escalar hace que se escapen algunas sequías que sin escalar sí se veían: las
+127 que se escaparon quedaron marcadas como preliminares.
 
 **Que un valor sea extremo o no tenga antecedentes no lo vuelve preliminar.** El
 tope de ±3.09 se publica como «≤ -3.09» porque ahí el número es una cota. La

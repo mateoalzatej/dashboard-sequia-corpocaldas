@@ -234,7 +234,9 @@ def _redactar(fila: pd.Series) -> tuple[str, str]:
 
     if ind == "SPI":
         lectura = f"SPI {v:+.2f}"
-        contexto = f"{bruto:.1f} mm en la ventana, media historica {media:.1f}"
+        contexto = (f"{bruto:.1f} mm medidos, equivalen a "
+                    f"{fila['valor_equivalente']:.1f} en la ventana completa; "
+                    f"media historica {media:.1f}")
     elif ind == "DSL_dias":
         lectura = f"{v:.0f} dias sin lluvia"
         contexto = f"media historica {media:.1f}"
@@ -276,6 +278,7 @@ def resumen_indicadores(solo_tablero: bool = True) -> pd.DataFrame:
                           "valor": round(float(u["valor"]), 2),
                           "unidad": u["unidad"],
                           "valor_bruto": float(u["valor_bruto"]),
+                          "valor_equivalente": float(u["valor_equivalente"]),
                           "unidad_bruto": u["unidad_bruto"],
                           "media_cal": float(u["media_cal"]),
                           "n_validos": int(u["n_validos"]),

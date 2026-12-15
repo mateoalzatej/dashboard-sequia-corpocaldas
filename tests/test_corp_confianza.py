@@ -43,8 +43,9 @@ def _ventana(lluvia: float, faltan: int = 0) -> pd.Series:
 
 def _evaluar(op, clima):
     df = V.calcular_indicador(clima, op, [CORTE], 30, 24, "suma", "gamma",
-                              CAL, 25)
-    return V.evaluar_confianza(df, clima, op, 30, 24, CAL, 0.90).iloc[0]
+                              CAL, 25, escalar=True)
+    return V.evaluar_confianza(df, clima, op, 30, 24, CAL, 0.90,
+                               escalar=True).iloc[0]
 
 
 def test_extremo_con_ventana_completa_es_firme(clima):
@@ -52,12 +53,12 @@ def test_extremo_con_ventana_completa_es_firme(clima):
     f = _evaluar(_ventana(0.1), clima)
     assert f["valor"] == -V.SPI_LIMITE
     assert f["confianza"] == "firme"
-    assert f["valor_techo"] == f["valor"]
+    assert f["valor_piso"] == f["valor"] == f["valor_techo"]
 
 
 def test_faltantes_que_cambian_la_categoria(clima):
     f = _evaluar(_ventana(5.0, faltan=6), clima)
-    assert V.clase_spi(f["valor"]) != V.clase_spi(f["valor_techo"])
+    assert V.clase_spi(f["valor_piso"]) != V.clase_spi(f["valor_techo"])
     assert f["confianza"] == "preliminar"
 
 
@@ -91,8 +92,10 @@ def test_firme_acierta_en_la_serie_real():
         op = s.reindex(dias).copy()
         real = V.estandarizar_gamma(op.sum(), V.muestra_calibracion(agg, t, CAL))
         op.iloc[rng.choice(30, 6, replace=False)] = np.nan
-        df = V.calcular_indicador(s, op, [t], 30, 24, "suma", "gamma", CAL, 25)
-        f = V.evaluar_confianza(df, s, op, 30, 24, CAL, 0.90).iloc[0]
+        df = V.calcular_indicador(s, op, [t], 30, 24, "suma", "gamma", CAL, 25,
+                                  escalar=True)
+        f = V.evaluar_confianza(df, s, op, 30, 24, CAL, 0.90,
+                                escalar=True).iloc[0]
         res.append((f["confianza"], V.clase_spi(real) == V.clase_spi(f["valor"])))
     r = pd.DataFrame(res, columns=["confianza", "acierta"])
     acierto = r.groupby("confianza")["acierta"].mean()

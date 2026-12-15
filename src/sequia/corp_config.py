@@ -116,9 +116,12 @@ def _validar(cfg: Any, cuenca_id: str, ruta: Path) -> None:
 
     v = cfg["ventanas"]
     for clave in ("dias", "min_validos_frac", "cortes_dias_mes",
-                  "min_anios_calibracion"):
+                  "min_anios_calibracion", "escalar_faltantes"):
         exigir(clave in v, f"falta ventanas.{clave}")
     exigir(int(v["dias"]) > 0, "ventanas.dias debe ser positivo")
+    exigir(isinstance(v["escalar_faltantes"], bool),
+           "ventanas.escalar_faltantes debe ser true o false: "
+           f"{v['escalar_faltantes']!r}")
     exigir(0 < float(v["min_validos_frac"]) <= 1,
            f"ventanas.min_validos_frac fuera de (0, 1]: {v['min_validos_frac']}")
     exigir(all(int(d) in DIAS_MES_VALIDOS for d in v["cortes_dias_mes"]),

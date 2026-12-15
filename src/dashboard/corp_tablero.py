@@ -371,13 +371,27 @@ def _tarjeta(titulo: str, valor: str, pie: str, color: str) -> str:
             f'<div class="tar-p">{pie}</div></div>')
 
 
+def _lluvia(f: pd.Series, dias: int) -> str:
+    """Lluvia medida y, si a la ventana le faltan dias, su equivalente."""
+    txt = f'{f["valor_bruto"]:.0f} mm'
+    if f["n_validos"] < dias and f["valor_equivalente"] != f["valor_bruto"]:
+        txt += (f' en {f["n_validos"]:.0f} días (equivale a '
+                f'{f["valor_equivalente"]:.0f} en {dias})')
+    return txt
+
+
 def _respaldo(f: pd.Series, dias: int) -> str:
-    """Con cuantos dias y estaciones se calculo un corte del SPI."""
-    txt = f'{f["n_validos"]:.0f} de {dias} días con registro'
+    """Con que estaciones y dias se calculo un corte del SPI.
+
+    Si faltan dias no los repite: ya los dice _lluvia().
+    """
+    partes = []
+    if f["n_validos"] >= dias:
+        partes.append(f"{dias} de {dias} días con registro")
     n = f.get("n_estaciones")
     if pd.notna(n):
-        txt += f', {n:.0f} {"estación" if n == 1 else "estaciones"}'
-    return txt
+        partes.append(f'{n:.0f} {"estación" if n == 1 else "estaciones"}')
+    return ", ".join(partes)
 
 
 def _panel_cuenca(cuenca_id: str) -> str:
@@ -410,13 +424,14 @@ def _panel_cuenca(cuenca_id: str) -> str:
             "SPI-30 días", texto_spi(float(u["valor"])),
             f'{catn}<br><span class="min">'
             f'{_periodo(u["fecha_corte"], int(v["dias"]))}<br>'
-            f'llovieron {u["valor_bruto"]:.0f} mm, media '
+            f'llovieron {_lluvia(u, int(v["dias"]))}, media '
             f'{u["media_cal"]:.0f} mm<br>'
             f'{_respaldo(u, int(v["dias"]))}</span>', catc))
     ok_dsl = dsl[dsl["valor"].notna()]
     if not ok_dsl.empty:
         u = ok_dsl.iloc[-1]
-        exceso = u["valor"] - u["media_cal"]
+        # se muestra lo medido, pero se compara el equivalente a la ventana
+        exceso = u["valor_equivalente"] - u["media_cal"]
         color = "#dc2626" if exceso >= 5 else ("#f97316" if exceso >= 2
                                                else "#cbd5e1")
         tarjetas.append(_tarjeta(
@@ -445,7 +460,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
                           "preliminar": prel,
                           "texto": texto_spi(float(f["valor"])),
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: {catn}. '
-                                    f'{f["valor_bruto"]:.1f} mm frente a una '
+                                    f'{_lluvia(f, int(v["dias"]))} frente a una '
                                     f'media de {f["media_cal"]:.1f} mm'})
 
     d_dsl, medias = [], []
@@ -457,7 +472,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
                                     f'{f["no_calculable"]}'})
         else:
-            ex = float(f["valor"]) - float(f["media_cal"])
+            ex = float(f["valor_equivalente"]) - float(f["media_cal"])
             col = "#dc2626" if ex >= 5 else ("#f97316" if ex >= 2
                                              else ("#cbd5e1" if ex >= -2
                                                    else "#93c5fd"))
@@ -525,8 +540,8 @@ def _panel_cuenca(cuenca_id: str) -> str:
     pie_prel = ""
     if any(d.get("preliminar") for d in d_spi):
         pie_prel = ('<p class="leyenda">Barra punteada: valor preliminar. A la '
-                    'ventana le faltan días y, si en ellos llovió, la '
-                    'categoría cambiaría.</p>')
+                    'ventana le faltan días y la categoría cambiaría según '
+                    'si llovió o no en ellos.</p>')
 
     return f"""<section class="cuenca">
 {cab}
@@ -760,7 +775,8 @@ def construir() -> str:
   de corte, comparada con esa misma ventana del calendario en cada año de la
   climatología. La lluvia de operación viene de las estaciones del SIMAC,
   combinadas por polígonos de Thiessen recalculados con las estaciones
-  disponibles cada día.</p>
+  disponibles cada día. Si a una ventana le faltan hasta seis días, la lluvia y
+  los días sin lluvia se llevan a la ventana completa antes de compararlos.</p>
   <p>Los cortes sin barra no son cero: son ventanas sin suficientes días con
   registro. El motivo está en <code>salidas/indicadores_&lt;cuenca&gt;_operacion.csv</code>,
   columna <code>no_calculable</code>.</p>

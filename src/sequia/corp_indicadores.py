@@ -7,7 +7,7 @@ escribe el resultado en salidas/.
 Indicadores implementados:
   SPI       suma de la ventana, estandarizada por gamma mixta contra la misma
             ventana calendario en cada ano de la climatologia.
-  DSL_dias  dias secos de la ventana (PPT < 1 mm). Es el conteo tal cual, y es
+  DSL_dias  dias secos de la ventana (PPT < 1 mm). Es el conteo medido, y es
             lo que va al tablero.
   DSL_pct   esos mismos dias secos como percentil dentro de la muestra de
             calibracion.
@@ -37,8 +37,12 @@ La salida es larga: un renglon por cuenca, origen, indicador y corte. El valor
 que se publica es el de tipo "areal"; las filas por estacion quedan para
 diagnostico, para ver si una estacion esta tirando el promedio.
 
-Cada SPI lleva su confianza. "firme": la categoria es la misma aunque hubiera
-llovido en los dias sin dato. "preliminar": la categoria cambiaria. La regla es
+A una ventana le pueden faltar dias. Con ventanas.escalar_faltantes, la lluvia y
+los dias secos se llevan a la ventana completa antes de compararlos con la
+climatologia: valor_bruto guarda lo medido y valor_equivalente lo escalado.
+
+Cada SPI lleva su confianza. "firme": la categoria es la misma haya llovido o no
+en los dias sin dato. "preliminar": la categoria cambiaria. La regla es
 de corp_ventanas.evaluar_confianza() y no depende de que el valor sea extremo.
 
 Si la ventana no reune los dias con dato que exige el YAML, el corte sale como
@@ -79,9 +83,10 @@ DE_OTRO_MODULO = {"ONI": "src/descarga/corp_enso.py",
                   "SSI": "pendiente: transposicion de caudales de La Paila"}
 
 COLUMNAS = ["cuenca", "origen", "tipo", "indicador", "publicar", "fecha_corte",
-            "valor", "unidad", "valor_bruto", "unidad_bruto", "n_validos",
-            "n_anios_cal", "media_cal", "no_calculable", "valor_techo",
-            "confianza", "n_estaciones"]
+            "valor", "unidad", "valor_bruto", "valor_equivalente",
+            "unidad_bruto", "n_validos",
+            "n_anios_cal", "media_cal", "no_calculable", "valor_piso",
+            "valor_techo", "confianza", "n_estaciones"]
 
 
 def _cortes(cfg: dict, serie_op: pd.Series) -> pd.DatetimeIndex:
@@ -122,6 +127,7 @@ def _base(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
         cal=(int(cfg["calibracion"]["anios"][0]),
              int(cfg["calibracion"]["anios"][1])),
         min_anios=int(v["min_anios_calibracion"]),
+        escalar=bool(v["escalar_faltantes"]),
     )
 
 
@@ -178,11 +184,14 @@ def _armar(cfg: dict, df: pd.DataFrame, origen: str, tipo: str,
         "indicador": indicador, "publicar": publicar,
         "fecha_corte": df["fecha_corte"],
         "valor": df[columna], "unidad": unidad,
-        "valor_bruto": df["valor_bruto"], "unidad_bruto": unidad_bruto,
+        "valor_bruto": df["valor_bruto"],
+        "valor_equivalente": df["valor_equivalente"],
+        "unidad_bruto": unidad_bruto,
         "n_validos": df["n_validos"], "n_anios_cal": df["n_anios_cal"],
         "media_cal": df["media_cal"],
         "no_calculable": _motivo(cfg, df, columna, requiere_clim),
         # solo el SPI trae confianza; en los demas queda vacio
+        "valor_piso": df.get("valor_piso", np.nan),
         "valor_techo": df.get("valor_techo", np.nan),
         "confianza": df.get("confianza", ""),
         "n_estaciones": np.nan,          # lo llena main() en la serie areal
@@ -215,7 +224,8 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
                 min_validos=C.min_validos(cfg),
                 cal=(int(cfg["calibracion"]["anios"][0]),
                      int(cfg["calibracion"]["anios"][1])),
-                cuantil=float(cfg["confianza"]["cuantil_faltantes"]))
+                cuantil=float(cfg["confianza"]["cuantil_faltantes"]),
+                escalar=bool(cfg["ventanas"]["escalar_faltantes"]))
             partes.append(_armar(cfg, df, origen, tipo, "SPI",
                                  "adimensional", "mm", "valor",
                                  publicar=True))
@@ -223,7 +233,7 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
     if "DSL" in pedidos:
         df = _base(cfg, serie_cal, serie_op, como="secos", metodo="percentil")
         if not df.empty:
-            # El conteo tal cual: lo que va al tablero. No depende de la
+            # El conteo medido, sin escalar: lo que va al tablero. No depende de la
             # climatologia, asi que sobrevive donde el percentil no.
             dias = df.assign(_dias=df["valor_bruto"])
             partes.append(_armar(cfg, dias, origen, tipo, "DSL_dias",
@@ -233,8 +243,9 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
             partes.append(_armar(cfg, df, origen, tipo, "DSL_pct",
                                  "percentil 0-100", "dias secos", "valor"))
 
-            # anomalia respecto a la climatologia de esa misma ventana
-            anom = df.assign(_anom=df["valor_bruto"] - df["media_cal"])
+            # anomalia respecto a la climatologia de esa misma ventana, con
+            # el conteo llevado a la ventana completa
+            anom = df.assign(_anom=df["valor_equivalente"] - df["media_cal"])
             anom.loc[df["media_cal"].isna(), "_anom"] = np.nan
             partes.append(_armar(cfg, anom, origen, tipo, "DSL_anom",
                                  "dias", "dias secos", "_anom"))

@@ -43,6 +43,10 @@ operacion:
 ventanas:
   dias: 30                      # largo de la ventana que termina en el corte
   min_validos_frac: 0.8         # 0.8 × 30 = 24 días con dato como mínimo
+  # Lleva la lluvia y los días secos de una ventana incompleta a los 30 días
+  # (× 30 / días con dato), igual en la operación que en la climatología. En
+  # false, cada día sin dato cuenta como un día sin lluvia.
+  escalar_faltantes: true
   cortes_dias_mes: [1, 11, 21]  # tres cortes por mes
   min_anios_calibracion: 25     # años mínimos en la muestra; si no, NaN
 
