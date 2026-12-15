@@ -42,7 +42,12 @@ import traceback
 from datetime import date, datetime
 from pathlib import Path
 
-import pandas as pd
+# Va antes de pandas a proposito: si falta una libreria, la instala y relanza.
+if __name__ == "__main__":
+    import corp_entorno
+    corp_entorno.asegurar()
+
+import pandas as pd  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src" / "descarga"))

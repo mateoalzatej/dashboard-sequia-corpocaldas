@@ -1,0 +1,7 @@
+# Solo para correr las pruebas; la actualización semanal no las necesita.
+#   climate_indices  valida el SPI por ventanas contra el SPI-1 del
+#                    contrato 387 (tests/test_corp_ventanas.py)
+#   pytest           corre las pruebas
+-r requirements.txt
+climate-indices>=2.0
+pytest>=8.0

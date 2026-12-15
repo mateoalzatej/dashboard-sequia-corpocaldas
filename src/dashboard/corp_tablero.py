@@ -303,26 +303,45 @@ def _indicadores(cuenca_id: str) -> pd.DataFrame:
     return df[df["fecha_corte"] >= desde].sort_values("fecha_corte")
 
 
-def _estaciones(cuenca_id: str) -> pd.DataFrame:
-    """Estaciones de la cuenca con su estado y cuanto llevan sin reportar."""
+def _estaciones(cuenca_id: str, corte: pd.Timestamp,
+                dias_ventana: int) -> pd.DataFrame:
+    """Estado de las estaciones de la cuenca, medido sobre los datos.
+
+    Todo sale de los archivos diarios. Las observaciones escritas a mano en
+    estaciones_simac.csv no se leen: son notas de mantenimiento.
+
+    Args:
+        cuenca_id: identificador de la cuenca.
+        corte: ultimo corte del tablero.
+        dias_ventana: largo de la ventana que termina en el corte.
+
+    Returns:
+        Una fila por estacion, con los dias validos y la mediana de registros
+        diarios dentro de la ultima ventana.
+    """
     inv = pd.read_csv(RAIZ / "data" / "estaciones" / "estaciones_simac.csv",
                       dtype={"station_sk": "Int64"})
     inv = inv[(inv["cuenca"] == cuenca_id) & (inv["variable"] == "precipitacion")]
     filas = []
     for _, f in inv.iterrows():
         activa = str(f["activa"]).strip().lower() == "si"
-        ultimo, dias = None, None
+        ultimo, dias, validos, registros = None, None, 0, None
         ruta = (RAIZ / "data" / "processed"
                 / f"diario_{int(f['station_sk'])}_precipitacion.csv")
         if ruta.exists():
-            s = pd.read_csv(ruta, parse_dates=["fecha"],
-                            index_col="fecha")["precipitacion"].dropna()
+            d = pd.read_csv(ruta, parse_dates=["fecha"], index_col="fecha")
+            s = d["precipitacion"].dropna()
+            v = d.loc[corte - pd.Timedelta(days=dias_ventana - 1):corte]
+            validos = int(v["precipitacion"].notna().sum())
+            if not v.empty:
+                # un dia sin filas en la API cuenta como cero registros
+                registros = int(v["n_registros"].fillna(0).median())
             if not s.empty:
                 ultimo = s.index.max().date()
                 dias = (date.today() - ultimo).days
         filas.append({"nombre": f["nombre"], "cota": f["cota_msnm"],
                       "activa": activa, "ultimo": ultimo, "dias": dias,
-                      "nota": str(f["observaciones"] or "")})
+                      "validos": validos, "registros": registros})
     return pd.DataFrame(filas)
 
 
@@ -450,8 +469,9 @@ def _panel_cuenca(cuenca_id: str) -> str:
                                     f'Media histórica {f["media_cal"]:.1f}'})
 
     # ── estaciones ──
-    est = _estaciones(cuenca_id)
-    filas_est, notas = [], []
+    n_dias = int(v["dias"])
+    est = _estaciones(cuenca_id, df["fecha_corte"].max(), n_dias)
+    filas_est = []
     for _, f in est.iterrows():
         if f["activa"]:
             estado = (f'<span class="ok">reportando</span>' if (f["dias"] or 99) <= 7
@@ -461,9 +481,10 @@ def _panel_cuenca(cuenca_id: str) -> str:
         filas_est.append(
             f'<tr><td>{html.escape(str(f["nombre"]))}</td>'
             f'<td class="num">{f["cota"]} m</td><td>{estado}</td>'
+            f'<td class="num">{f["validos"]} de {n_dias}</td>'
+            f'<td class="num">'
+            f'{"—" if pd.isna(f["registros"]) else int(f["registros"])}</td>'
             f'<td class="min">{f["ultimo"] or "—"}</td></tr>')
-        if f["activa"] and "CUIDADO" in f["nota"]:
-            notas.append(html.escape(f['nota']))
 
     pesos = _pesos(cuenca_id)
 
@@ -479,10 +500,15 @@ def _panel_cuenca(cuenca_id: str) -> str:
         f'<td class="num">{int(r["n_dias"])}</td></tr>'
         for _, r in pesos.iterrows()) or '<tr><td colspan="2">—</td></tr>'
 
+    # Se deduce de los datos de la ultima ventana, no de notas escritas.
     aviso = ""
-    if notas:
-        aviso = ('<div class="aviso"><strong>Limitación de los datos.</strong> '
-                 + " ".join(notas) + "</div>")
+    usadas = est[est["activa"] & (est["validos"] > 0)]
+    if len(usadas) == 1:
+        e = usadas.iloc[0]
+        aviso = ('<div class="aviso"><strong>Una sola estación.</strong> El '
+                 f'último corte usa solo {html.escape(str(e["nombre"]))}, con '
+                 f'{e["validos"]} de {n_dias} días con dato. No hay otra '
+                 'estación en el cálculo con la cual contrastarla.</div>')
 
     sin_calc = df[df["valor"].isna()]
     pie_sin = ""
@@ -515,6 +541,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
 <details><summary>Estaciones y pesos de Thiessen</summary>
   <div class="dos">
     <table><thead><tr><th>Estación</th><th>Cota</th><th>Estado</th>
+      <th>Días con dato</th><th>Registros por día</th>
       <th>Último dato</th></tr></thead>
       <tbody>{"".join(filas_est)}</tbody></table>
     <table><thead><tr><th>Combinación usada</th><th>Días</th></tr></thead>
