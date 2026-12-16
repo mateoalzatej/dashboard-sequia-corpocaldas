@@ -57,8 +57,16 @@ def test_los_dias_sin_lluvia_no_llevan_color_de_alerta(monkeypatch):
               "valor_equivalente": v} for v in (1.0, 10.0, 29.0)]
     monkeypatch.setattr(T, "_indicadores", lambda _: pd.DataFrame(filas))
     panel = T._panel_cuenca("qgrande")
-    dias = panel[panel.index("Días sin lluvia en la ventana"):]
+    dias = panel[panel.index("Días sin lluvia en 30 días"):]
     svg = dias[dias.index("<svg"):dias.index("</svg>")]
     assert svg.count(f'fill="{T.BLANCO}"') == 3
     for rojo_o_azul in ("#dc2626", "#f97316", "#93c5fd"):
         assert rojo_o_azul not in svg
+
+
+def test_una_grafica_sin_ningun_valor_marca_cada_corte():
+    datos = [{"etiqueta": f"{d} dic", "valor": None, "color": T.GRIS_SIN_DATO,
+              "titulo": ""} for d in (1, 11)]
+    svg = T._barras(datos)
+    assert svg.startswith("<svg") and svg.count(">sin dato<") == 2
+    assert "nan" not in svg

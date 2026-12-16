@@ -8,7 +8,7 @@ graficos son SVG escrito a mano, sin Plotly ni CDN. Asi abre con doble clic
 desde cualquier carpeta, sin servidor y sin internet, que es como se va a
 consultar en campo.
 
-Muestra, por cuenca, el SPI y los dias sin lluvia de la ventana de 30 dias en
+Muestra, por cuenca, el SPI de 30 y 90 dias y los dias sin lluvia en 30 dias en
 cada corte, el estado del ENSO, y de forma explicita los cortes que NO se
 pudieron calcular con su motivo. Un hueco sin explicacion en un tablero de
 sequia se lee como "no hay sequia", que es justo lo contrario de lo que pasa
@@ -153,8 +153,11 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
     valores = [d["valor"] for d in datos if d["valor"] is not None]
     if media:
         valores += [m for m in media if m is not None]
+    if not datos:
+        return ""
     if not valores:
-        return '<p class="vacio">Sin datos para graficar.</p>'
+        # ningun corte se pudo calcular: solo las marcas de "sin dato"
+        valores, alto = [0.0], 50
 
     vmax = max(valores + ([0.0] if cero_al_medio else []))
     vmin = min(valores + ([0.0] if cero_al_medio else [0.0]))
@@ -430,6 +433,45 @@ def _nota_sin_dato(df: pd.DataFrame, minimo: int, dias: int) -> str:
     return f'<p class="leyenda">{texto}</p>'
 
 
+def _barras_spi(spi: pd.DataFrame) -> str:
+    """Grafica de barras del SPI, con el color de cada categoria."""
+    d_spi = []
+    for _, f in spi.iterrows():
+        if pd.isna(f["valor"]):
+            d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6], "valor": None,
+                          "color": GRIS_SIN_DATO,
+                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
+                                    f'{f["no_calculable"]}'})
+        else:
+            catn, catc = categoria_spi(float(f["valor"]))
+            d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
+                          "valor": float(f["valor"]), "color": catc,
+                          "texto": texto_spi(float(f["valor"])).replace(" ", ""),
+                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: {catn}. '
+                                    f'{f["valor_bruto"]:.1f} mm frente a una '
+                                    f'media de {f["media_cal"]:.1f} mm'})
+    return _barras(d_spi, cero_al_medio=True, ancho_barra=38)
+
+
+def _grafica_spi_extra(cfg: dict, df: pd.DataFrame, dias: int) -> str:
+    """Grafica de un SPI con otro largo de ventana, con su nota de sin dato.
+
+    Args:
+        cfg: configuracion de la cuenca.
+        df: indicadores de la cuenca que muestra el tablero.
+        dias: largo de la ventana.
+
+    Returns:
+        El bloque HTML, o vacio si esa ventana no tiene ningun corte.
+    """
+    g = df[df["indicador"] == f"SPI_{dias}"]
+    if g.empty:
+        return ""
+    nota = _nota_sin_dato(g, C.min_validos(C.con_ventana(cfg, dias)), dias)
+    return (f'<div class="g"><h3>SPI de {dias} días</h3>'
+            f'{_barras_spi(g)}{nota}</div>')
+
+
 def _panel_cuenca(cuenca_id: str) -> str:
     """Arma el bloque HTML de una cuenca."""
     cfg = C.cargar_cuenca(cuenca_id)
@@ -437,8 +479,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
     v, cal = cfg["ventanas"], cfg["calibracion"]
     df = _indicadores(cuenca_id)
 
-    cab = (f'<h2>Indicadores {html.escape(nombre)}</h2>'
-           f'<p class="sub">Ventana de {v["dias"]} días</p>')
+    cab = f'<h2>Indicadores {html.escape(nombre)}</h2>'
 
     if df.empty:
         return (f'<section class="cuenca">{cab}'
@@ -471,21 +512,8 @@ def _panel_cuenca(cuenca_id: str) -> str:
             BORDE_BLANCO))
 
     # ── graficos ──
-    d_spi = []
-    for _, f in spi.iterrows():
-        if pd.isna(f["valor"]):
-            d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6], "valor": None,
-                          "color": GRIS_SIN_DATO,
-                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
-                                    f'{f["no_calculable"]}'})
-        else:
-            catn, catc = categoria_spi(float(f["valor"]))
-            d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
-                          "valor": float(f["valor"]), "color": catc,
-                          "texto": texto_spi(float(f["valor"])).replace(" ", ""),
-                          "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: {catn}. '
-                                    f'{f["valor_bruto"]:.1f} mm frente a una '
-                                    f'media de {f["media_cal"]:.1f} mm'})
+    graficas_extra = "".join(
+        _grafica_spi_extra(cfg, df, d) for d in v["spi_adicionales"])
 
     d_dsl, medias = [], []
     for _, f in dsl.iterrows():
@@ -541,14 +569,14 @@ def _panel_cuenca(cuenca_id: str) -> str:
         f'<td class="num">{int(r["n_dias"])}</td></tr>'
         for _, r in pesos.iterrows()) or '<tr><td colspan="2">—</td></tr>'
 
-    pie_sin = _nota_sin_dato(df, C.min_validos(cfg), n_dias)
+    pie_sin = _nota_sin_dato(pd.concat([spi, dsl]), C.min_validos(cfg), n_dias)
 
     return f"""<section class="cuenca">
 {cab}
 <div class="tarjetas">{"".join(tarjetas)}</div>
-<div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True,
-   ancho_barra=38)}{_leyenda_spi()}</div>
-<div class="g"><h3>Días sin lluvia en la ventana</h3>
+<div class="g"><h3>SPI de {n_dias} días</h3>{_barras_spi(spi)}{_leyenda_spi()}</div>
+{graficas_extra}
+<div class="g"><h3>Días sin lluvia en {n_dias} días</h3>
   {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}",
            ancho_barra=38)}
   <p class="leyenda"><span class="lm"></span> media histórica del mismo
@@ -754,6 +782,10 @@ def construir() -> str:
     """
     columnas = "".join(_panel_cuenca(c) for c in CUENCAS)
     paneles = f'{_panel_enso()}<div class="columnas">{columnas}</div>' 
+    largos = sorted({int(d) for c in CUENCAS
+                     for v in [C.cargar_cuenca(c)["ventanas"]]
+                     for d in [v["dias"], *v["spi_adicionales"]]})
+    ventanas = " o ".join(map(str, largos))
     ahora = datetime.now().strftime("%d/%m/%Y %H:%M")
     return f"""<!doctype html>
 <html lang="es">
@@ -774,8 +806,8 @@ def construir() -> str:
 </header>
 {paneles}
 <footer>
-  <p>Cada valor corresponde a la ventana de 30 días que termina en la fecha
-  de corte, comparada con esa misma ventana del calendario en cada año de la
+  <p>Cada valor corresponde a la ventana de {ventanas} días que termina en la
+  fecha de corte, comparada con esa misma ventana del calendario en cada año de la
   climatología. La lluvia de operación viene de las estaciones del SIMAC,
   combinadas por polígonos de Thiessen recalculados con las estaciones
   disponibles cada día.</p>

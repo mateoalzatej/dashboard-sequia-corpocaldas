@@ -71,6 +71,40 @@ def test_reproduce_spi1_pipeline(ppt):
     assert ((vent[ok] < -1) == (ref[ok] < -1)).mean() > 0.99
 
 
+def test_reproduce_spi3_pipeline(ppt):
+    """La ventana de tres meses reproduce el SPI-3 del contrato 387.
+
+    Se comparan las ventanas completas: el 387 suma meses y descarta el mes
+    flojo, aquí se cuentan los días de toda la ventana.
+    """
+    ci = pytest.importorskip("climate_indices.indices")
+    from climate_indices import compute
+    m = ppt.groupby(ppt.index.to_period("M"))
+    psum = m.sum(min_count=1)
+    psum[m.count() < 20] = np.nan
+    ref = pd.Series(
+        ci.spi(psum.values.astype(float), 3, ci.Distribution.gamma,
+               psum.index[0].year, CAL[0], CAL[1],
+               compute.Periodicity.monthly), index=psum.index)
+    agg = {d: V.agregar_ventana(ppt, d, 72) for d in (89, 90, 91, 92)}
+    vent = {}
+    for p in ref.index[2:]:
+        t = p.to_timestamp(how="end").normalize()
+        dias = (t - (p - 2).to_timestamp()).days + 1
+        if t in agg[dias].index and agg[dias]["n_validos"][t] == dias:
+            vent[p] = V.estandarizar_gamma(
+                agg[dias]["valor"][t],
+                V.muestra_calibracion(agg[dias]["valor"], t, CAL))
+    vent = pd.Series(vent)
+    ok = ref.reindex(vent.index).notna() & vent.notna()
+    dif = (vent[ok] - ref.reindex(vent.index)[ok]).abs()
+    print("SPI-3:", int(ok.sum()), "meses, r",
+          round(vent[ok].corr(ref.reindex(vent.index)[ok]), 4),
+          "MAE", round(dif.mean(), 4), "max", round(dif.max(), 4))
+    assert ok.sum() > 400
+    assert vent[ok].corr(ref.reindex(vent.index)[ok]) > 0.99
+
+
 def test_calcular_indicador_misma_serie(ppt):
     cortes = V.cortes_por_dias("2015-01-01", "2016-12-31")
     df = V.calcular_indicador(ppt, ppt, cortes, dias=30, min_validos=24,

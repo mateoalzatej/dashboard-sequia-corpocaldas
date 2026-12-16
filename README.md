@@ -14,10 +14,14 @@ ventana de **30 días** que termina en el corte:
 | Indicador | Qué es | Unidad | Tablero |
 |---|---|---|---|
 | `SPI` | lluvia acumulada en la ventana, estandarizada por gamma mixta | adimensional, recortado a ±3.09 | **sí** |
+| `SPI_90` | el mismo SPI, con la lluvia acumulada en 90 días | adimensional, recortado a ±3.09 | **sí** |
 | `DSL_dias` | días sin lluvia (< 1 mm) en la ventana | días | **sí** |
 | `DSL_pct` | esos mismos días secos como percentil de la climatología | 0–100 | respaldo |
 | `DSL_anom` | esos mismos días secos menos la media de la climatología | días | respaldo |
 | `ONI` / `RONI` | índices del Niño 3.4, del CPC de la NOAA | adimensional | **sí** |
+
+La columna `ventana_dias` dice el largo de cada ventana. Para calcular el SPI con
+otro largo basta con agregarlo a `ventanas.spi_adicionales` en el YAML.
 
 La columna `publicar` del CSV marca cuáles van al tablero. `DSL_pct` y
 `DSL_anom` quedan calculados para poder responder si un conteo alto es raro o
@@ -42,9 +46,9 @@ estación.
 
 ### Ventanas incompletas
 
-A una ventana le pueden faltar hasta 6 de los 30 días. Para que un día sin dato
+A una ventana le puede faltar hasta el 20 % de los días, 6 de 30 o 18 de 90. Para que un día sin dato
 no cuente como un día sin lluvia, la lluvia y los días secos se llevan a la
-ventana completa, × 30 / días con dato, igual en la operación que en la
+ventana completa, × largo de la ventana / días con dato, igual en la operación que en la
 climatología (`ventanas.escalar_faltantes` en el YAML). No se inventa ningún
 dato diario: solo se ajusta el total. El CSV guarda lo medido en `valor_bruto` y
 lo que se comparó en `valor_equivalente`; el tablero muestra lo medido.
@@ -194,6 +198,9 @@ Para ajustar cuánta historia se muestra, `MESES_A_MOSTRAR` en
 SPI por ventanas reproduce el SPI-1 de `climate_indices` sobre quebrada Grande
 1985-2024 — **r = 1.0000, MAE = 0.0019**, error máximo 0.0256, y coincidencia
 del 100 % en el umbral de SPI < −1 sobre 462 meses comparables.
+
+Con ventanas de tres meses reproduce también el SPI-3, con r = 1.0000 y
+MAE = 0.0032 sobre 441 meses sin días faltantes.
 
 `corp_thiessen.py` se verifica contra geometría de respuesta conocida, y
 `corp_enso.py` contra la regla de que un pronóstico escrito a mano sobrevive

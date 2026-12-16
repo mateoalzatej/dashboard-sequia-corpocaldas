@@ -7,6 +7,8 @@ escribe el resultado en salidas/.
 Indicadores implementados:
   SPI       suma de la ventana, estandarizada por gamma mixta contra la misma
             ventana calendario en cada ano de la climatologia.
+  SPI_90    el mismo SPI con otro largo de ventana. Los largos adicionales se
+            declaran en ventanas.spi_adicionales del YAML.
   DSL_dias  dias secos de la ventana (PPT < 1 mm). Es el conteo medido, y es
             lo que va al tablero.
   DSL_pct   esos mismos dias secos como percentil dentro de la muestra de
@@ -82,7 +84,8 @@ DE_OTRO_MODULO = {"ONI": "src/descarga/corp_enso.py",
                   "RONI": "src/descarga/corp_enso.py",
                   "SSI": "pendiente: transposicion de caudales de La Paila"}
 
-COLUMNAS = ["cuenca", "origen", "tipo", "indicador", "publicar", "fecha_corte",
+COLUMNAS = ["cuenca", "origen", "tipo", "indicador", "ventana_dias",
+            "publicar", "fecha_corte",
             "valor", "unidad", "valor_bruto", "valor_equivalente",
             "unidad_bruto", "n_validos",
             "n_anios_cal", "media_cal", "no_calculable", "valor_piso",
@@ -181,7 +184,8 @@ def _armar(cfg: dict, df: pd.DataFrame, origen: str, tipo: str,
     """
     out = pd.DataFrame({
         "cuenca": cfg["cuenca"]["id"], "origen": origen, "tipo": tipo,
-        "indicador": indicador, "publicar": publicar,
+        "indicador": indicador, "ventana_dias": int(cfg["ventanas"]["dias"]),
+        "publicar": publicar,
         "fecha_corte": df["fecha_corte"],
         "valor": df[columna], "unidad": unidad,
         "valor_bruto": df["valor_bruto"],
@@ -217,16 +221,22 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
     partes = []
 
     if "SPI" in pedidos:
-        df = _base(cfg, serie_cal, serie_op, como="suma", metodo="gamma")
-        if not df.empty:
+        # La ventana principal sale como SPI; las adicionales, como SPI_90.
+        nombres = {int(cfg["ventanas"]["dias"]): "SPI"}
+        nombres |= {d: f"SPI_{d}" for d in cfg["ventanas"]["spi_adicionales"]}
+        for dias_spi, nombre in nombres.items():
+            c = C.con_ventana(cfg, dias_spi)
+            df = _base(c, serie_cal, serie_op, como="suma", metodo="gamma")
+            if df.empty:
+                continue
             df = V.evaluar_confianza(
-                df, serie_cal, serie_op, dias=int(cfg["ventanas"]["dias"]),
-                min_validos=C.min_validos(cfg),
-                cal=(int(cfg["calibracion"]["anios"][0]),
-                     int(cfg["calibracion"]["anios"][1])),
-                cuantil=float(cfg["confianza"]["cuantil_faltantes"]),
-                escalar=bool(cfg["ventanas"]["escalar_faltantes"]))
-            partes.append(_armar(cfg, df, origen, tipo, "SPI",
+                df, serie_cal, serie_op, dias=dias_spi,
+                min_validos=C.min_validos(c),
+                cal=(int(c["calibracion"]["anios"][0]),
+                     int(c["calibracion"]["anios"][1])),
+                cuantil=float(c["confianza"]["cuantil_faltantes"]),
+                escalar=bool(c["ventanas"]["escalar_faltantes"]))
+            partes.append(_armar(c, df, origen, tipo, nombre,
                                  "adimensional", "mm", "valor",
                                  publicar=True))
 
@@ -355,8 +365,9 @@ def main() -> None:
                 puntos = C.puntos_estaciones(cfg)
                 usadas = {n: s for n, s in fuentes.items()
                           if n != origen and n in puntos}
-                df["n_estaciones"] = contar_estaciones(
-                    usadas, df["fecha_corte"], int(v["dias"]))
+                for d, g in df.groupby("ventana_dias"):
+                    df.loc[g.index, "n_estaciones"] = contar_estaciones(
+                        usadas, g["fecha_corte"], int(d))
             partes.append(df)
             marca = "   <== publicable" if tipo == "areal" else ""
             print(f"\n  {origen}{marca}")

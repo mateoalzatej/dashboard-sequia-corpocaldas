@@ -237,8 +237,8 @@ def _redactar(fila: pd.Series) -> tuple[str, str]:
     ind, v = fila["indicador"], fila["valor"]
     bruto, media = fila["valor_bruto"], fila["media_cal"]
 
-    if ind == "SPI":
-        lectura = f"SPI {v:+.2f}"
+    if ind == "SPI" or ind.startswith("SPI_"):
+        lectura = f"{ind} {v:+.2f}"
         contexto = (f"{bruto:.1f} mm medidos, equivalen a "
                     f"{fila['valor_equivalente']:.1f} en la ventana completa; "
                     f"media historica {media:.1f}")
@@ -287,6 +287,7 @@ def resumen_indicadores(solo_tablero: bool = True) -> pd.DataFrame:
                           "unidad_bruto": u["unidad_bruto"],
                           "media_cal": float(u["media_cal"]),
                           "n_validos": int(u["n_validos"]),
+                          "ventana_dias": int(u.get("ventana_dias", 0)),
                           "n_anios_cal": int(u["n_anios_cal"])})
     return pd.DataFrame(filas)
 
@@ -397,10 +398,10 @@ def main() -> int:
     else:
         for _, f in resumen.iterrows():
             lectura, contexto = _redactar(f)
-            log.info("  %-9s %-9s %s   %-24s (%s; %d de 30 dias con dato, "
+            log.info("  %-9s %-9s %s   %-24s (%s; %d de %d dias con dato, "
                      "%d anios)", f["cuenca"], f["indicador"],
                      f["fecha_corte"], lectura, contexto,
-                     f["n_validos"], f["n_anios_cal"])
+                     f["n_validos"], f["ventana_dias"], f["n_anios_cal"])
 
     _anotar_historial(resultados, bitacora)
 

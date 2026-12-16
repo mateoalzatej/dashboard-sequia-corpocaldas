@@ -116,12 +116,19 @@ def _validar(cfg: Any, cuenca_id: str, ruta: Path) -> None:
 
     v = cfg["ventanas"]
     for clave in ("dias", "min_validos_frac", "cortes_dias_mes",
-                  "min_anios_calibracion", "escalar_faltantes"):
+                  "min_anios_calibracion", "escalar_faltantes",
+                  "spi_adicionales"):
         exigir(clave in v, f"falta ventanas.{clave}")
     exigir(int(v["dias"]) > 0, "ventanas.dias debe ser positivo")
     exigir(isinstance(v["escalar_faltantes"], bool),
            "ventanas.escalar_faltantes debe ser true o false: "
            f"{v['escalar_faltantes']!r}")
+    extra = v["spi_adicionales"]
+    exigir(isinstance(extra, list)
+           and all(isinstance(d, int) and d > 0 for d in extra)
+           and int(v["dias"]) not in extra,
+           "ventanas.spi_adicionales debe ser una lista de dias, sin repetir "
+           f"ventanas.dias; vacia [] si no hay: {extra!r}")
     exigir(0 < float(v["min_validos_frac"]) <= 1,
            f"ventanas.min_validos_frac fuera de (0, 1]: {v['min_validos_frac']}")
     exigir(all(int(d) in DIAS_MES_VALIDOS for d in v["cortes_dias_mes"]),
@@ -156,6 +163,15 @@ def min_validos(cfg: dict[str, Any]) -> int:
     import math
     v = cfg["ventanas"]
     return math.ceil(float(v["min_validos_frac"]) * int(v["dias"]))
+
+
+def con_ventana(cfg: dict[str, Any], dias: int) -> dict[str, Any]:
+    """Copia de la configuracion con otro largo de ventana.
+
+    Todo lo que depende de la ventana (minimo de dias, cortes, motivos) se
+    deduce de cfg["ventanas"]["dias"], asi que con cambiarlo basta.
+    """
+    return {**cfg, "ventanas": {**cfg["ventanas"], "dias": int(dias)}}
 
 
 # ── Series ─────────────────────────────────────────────────────────────────

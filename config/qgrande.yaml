@@ -48,7 +48,10 @@ ventanas:
   # false, cada día sin dato cuenta como un día sin lluvia.
   escalar_faltantes: true
   cortes_dias_mes: [1, 11, 21]  # tres cortes por mes
-  min_anios_calibracion: 25     # años mínimos en la muestra; si no, NaN
+  min_anios_calibracion: 20     # años mínimos en la muestra; si no, NaN
+  # El SPI se calcula además con estos largos de ventana, con las mismas reglas
+  # de arriba. Sale en el CSV como SPI_90. Para agregar otra basta con sumarla.
+  spi_adicionales: [90]
 
 # ── Confianza del SPI ──────────────────────────────────────────────────────
 # Un corte con días faltantes se publica como "preliminar" solo si la lluvia
