@@ -116,7 +116,7 @@ def test_el_tablero_no_lleva_mensajes_sin_aprobar(corrida):
     destino, _ = corrida
     tablero = (destino / "dashboard" / "corp_tablero_sequia.html").read_text("utf-8")
     for texto in ("preliminar", "punteada", "equivale", "llovieron",
-                  "Una sola estación"):
+                  "Una sola estación", "emporada"):
         assert texto not in tablero
 
 

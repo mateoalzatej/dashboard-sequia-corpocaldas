@@ -1,0 +1,49 @@
+"""Rótulos del tablero: que se lean completos y sin jerga."""
+
+import sys
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ / "src" / "dashboard"))
+import corp_tablero as T  # noqa: E402
+
+
+@pytest.mark.parametrize("central, texto", [
+    ("2026-10-01", "Sep–Nov"), ("2026-01-01", "Dic–Feb"),
+    ("2026-12-01", "Nov–Ene")])
+def test_trimestre_en_meses(central, texto):
+    assert T._trimestre(pd.Timestamp(central)) == texto
+
+
+def test_la_fecha_no_se_parte():
+    svg = T._barras([{"etiqueta": "11 sep", "valor": -1.0, "color": "#fff"}])
+    assert ">11</text>" in svg and ">sep</text>" in svg
+
+
+@pytest.mark.parametrize("extremo", [3.5, -3.5])
+def test_ninguna_barra_llega_al_rotulo_de_la_banda(extremo):
+    """El rótulo ocupa los 14 px pegados al borde, arriba y abajo."""
+    import re
+    svg = T._barras_agrupadas(
+        [("Sep–Nov", "2026")],
+        [{"nombre": "ONI", "color": "#000", "valores": [extremo],
+          "titulos": ["x"]}], bandas=(0.5, -0.5))
+    barra = re.search(r'y="([\d.]+)" width="[\d.]+" height="([\d.]+)" '
+                      r'fill="none"', svg)
+    arriba, alto = float(barra[1]), float(barra[2])
+    assert arriba - 4 - 8 > 13 or extremo < 0
+    assert arriba + alto + 11 < 200 - 13 or extremo > 0
+
+
+def test_leyenda_con_las_siete_categorias():
+    leyenda = T._leyenda_spi()
+    assert all(nombre in leyenda for _, _, nombre, _ in T.CATEGORIAS_SPI)
+    assert leyenda.count("<span>") == 7
+
+
+def test_normal_no_se_confunde_con_sin_dato():
+    assert T.categoria_spi(0.0) == ("Normal", T.BLANCO)
+    assert T.BLANCO != T.GRIS_SIN_DATO

@@ -47,12 +47,16 @@ CATEGORIAS_SPI = [
     (2.0, float("inf"), "Extremadamente húmedo", "#1d4ed8"),
     (1.5, 2.0, "Muy húmedo", "#3b82f6"),
     (1.0, 1.5, "Moderadamente húmedo", "#93c5fd"),
-    (-1.0, 1.0, "Normal", "#cbd5e1"),
+    (-1.0, 1.0, "Normal", "#ffffff"),
     (-1.5, -1.0, "Moderadamente seco", "#fbbf24"),
     (-2.0, -1.5, "Severamente seco", "#f97316"),
     (float("-inf"), -2.0, "Extremadamente seco", "#dc2626"),
 ]
 
+# El blanco lleva siempre un borde gris claro. El gris relleno queda solo para
+# "sin dato", que antes se confundia con "Normal".
+BLANCO = "#ffffff"
+BORDE_BLANCO = "#cbd5e1"
 GRIS_SIN_DATO = "#e2e8f0"
 
 # Abreviaturas en espanol. No se usa strftime("%b") porque depende del
@@ -64,6 +68,21 @@ MESES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep",
 def _fecha(d) -> str:
     """Fecha corta en espanol: 01 dic 2026."""
     return f"{d.day:02d} {MESES[d.month - 1]} {d.year}"
+
+
+def _trimestre(fecha_central) -> str:
+    """Meses de una temporada del CPC a partir de su mes central.
+
+    Args:
+        fecha_central: fecha del mes del medio (octubre para SON).
+
+    Returns:
+        Texto "Sep–Nov". El ano que la acompana es el del mes central, que es
+        como lo publica el CPC: Dic–Feb 2026 empieza en diciembre de 2025.
+    """
+    m = fecha_central.month - 1
+    ini, fin = MESES[(m - 1) % 12], MESES[(m + 1) % 12]
+    return f"{ini.capitalize()}–{fin.capitalize()}"
 
 
 def _periodo(corte, dias: int) -> str:
@@ -93,7 +112,7 @@ def categoria_spi(v: float) -> tuple[str, str]:
     for bajo, alto, nombre, color in CATEGORIAS_SPI:
         if bajo <= v < alto:
             return nombre, color
-    return "Normal", "#cbd5e1"
+    return "Normal", BLANCO
 
 
 def texto_spi(v: float) -> str:
@@ -153,6 +172,7 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
     partes.append(f'<line x1="0" y1="{y0:.1f}" x2="{ancho}" y2="{y0:.1f}" '
                   f'class="eje"/>')
 
+    rotulos = []        # van al final, para que la media no los tape
     for i, d in enumerate(datos):
         cx = i * ancho_barra + ancho_barra / 2
         bw = ancho_barra * 0.58
@@ -169,15 +189,19 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
             top, h = (yv, y0 - yv) if v >= 0 else (y0, yv - y0)
             partes.append(
                 f'<rect x="{cx - bw/2:.1f}" y="{top:.1f}" width="{bw:.1f}" '
-                f'height="{max(h, 1.5):.1f}" fill="{d["color"]}" rx="2">'
-                f'<title>{titulo}</title></rect>')
+                f'height="{max(h, 1.5):.1f}" fill="{d["color"]}" rx="2"'
+                + (f' stroke="{BORDE_BLANCO}" stroke-width="1.5"'
+                   if d["color"] == BLANCO else "")
+                + f'><title>{titulo}</title></rect>')
             ty = top - 5 if v >= 0 else top + h + 13
-            partes.append(f'<text x="{cx:.1f}" y="{ty:.1f}" class="val">'
+            rotulos.append(f'<text x="{cx:.1f}" y="{ty:.1f}" class="val">'
                           f'{d.get("texto") or formato.format(v)}</text>')
+        # "11 sep": el dia arriba y el mes abajo
+        dia, _, mes = d["etiqueta"].partition(" ")
         partes.append(f'<text x="{cx:.1f}" y="{alto + 16:.1f}" class="et">'
-                      f'{html.escape(d["etiqueta"][:5])}</text>')
-        partes.append(f'<text x="{cx:.1f}" y="{alto + 30:.1f}" class="et2">'
-                      f'{html.escape(d["etiqueta"][5:])}</text>')
+                      f'{html.escape(dia)}</text>')
+        partes.append(f'<text x="{cx:.1f}" y="{alto + 28:.1f}" class="et2">'
+                      f'{html.escape(mes)}</text>')
 
     if media:
         pts = [f"{i * ancho_barra + ancho_barra / 2:.1f},{y(m):.1f}"
@@ -185,6 +209,7 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
         if len(pts) > 1:
             partes.append(f'<polyline points="{" ".join(pts)}" class="media"/>')
 
+    partes += rotulos
     partes.append("</svg>")
     return "".join(partes)
 
@@ -217,7 +242,9 @@ def _barras_agrupadas(etiquetas: list[tuple[str, str]], series: list[dict],
     # Eje simetrico: si llega a +3 por arriba, llega a -3 por abajo. Asi el
     # cero queda al medio y se ve de un vistazo de que lado esta el indice.
     tope = max(abs(v) for v in todos) or 1.0
-    tope *= 1.16
+    # Con bandas se deja mas aire: el rotulo de cada una va pegado al borde y
+    # ninguna barra puede llegar hasta alli, sea cual sea el valor.
+    tope *= 1.34 if bandas else 1.16
     vmax, vmin = tope, -tope
 
     def y(v: float) -> float:
@@ -236,11 +263,14 @@ def _barras_agrupadas(etiquetas: list[tuple[str, str]], series: list[dict],
         if yn < alto:
             p.append(f'<rect x="0" y="{yn:.1f}" width="{ancho}" '
                      f'height="{alto - yn:.1f}" fill="#bfdbfe"/>')
-        for v, txt in ((alto_pos, "El Niño +0.5"), (bajo_neg, "La Niña −0.5")):
+        for v, txt, yt, col in (
+                (alto_pos, "El Niño +0.5", 12, "#b91c1c"),
+                (bajo_neg, "La Niña −0.5", alto - 5, "#1d4ed8")):
             p.append(f'<line x1="0" y1="{y(v):.1f}" x2="{ancho}" '
                      f'y2="{y(v):.1f}" class="umbral"/>')
-            p.append(f'<text x="4" y="{y(v) - 3:.1f}" class="umbral-t" '
-                     f'text-anchor="start">{txt}</text>')
+            # en style y no como atributo: la hoja de estilos centra todo <text>
+            p.append(f'<text x="7" y="{yt:.1f}" class="umbral-t" '
+                     f'style="text-anchor:start;fill:{col}">{txt}</text>')
 
     y0 = y(0)
     p.append(f'<line x1="0" y1="{y0:.1f}" x2="{ancho}" y2="{y0:.1f}" class="eje"/>')
@@ -271,7 +301,7 @@ def _barras_agrupadas(etiquetas: list[tuple[str, str]], series: list[dict],
     p.append("</svg>")
 
     leyenda = "".join(
-        f'<span class="ll"><i style="background:{s["color"]}"></i>'
+        f'<span class="ll"><i style="border-color:{s["color"]}"></i>'
         f'{html.escape(s["nombre"])}</span>' for s in series)
     return "".join(p) + f'<p class="leyenda">{leyenda}</p>'
 
@@ -367,6 +397,15 @@ def _tarjeta(titulo: str, valor: str, pie: str, color: str) -> str:
             f'<div class="tar-p">{pie}</div></div>')
 
 
+def _leyenda_spi() -> str:
+    """Las categorias del SPI con su color, de mas seco a mas humedo."""
+    piezas = "".join(
+        f'<span><i style="background:{color};border-color:'
+        f'{BORDE_BLANCO if color == BLANCO else color}"></i>{nombre}</span>'
+        for _, _, nombre, color in reversed(CATEGORIAS_SPI))
+    return f'<p class="leyenda cat">{piezas}</p>'
+
+
 def _nota_sin_dato(df: pd.DataFrame, minimo: int, dias: int) -> str:
     """Explica por que hay barras "sin dato"; vacio si se calculo todo.
 
@@ -418,7 +457,8 @@ def _panel_cuenca(cuenca_id: str) -> str:
         tarjetas.append(_tarjeta(
             "SPI-30 días", texto_spi(float(u["valor"])),
             f'{catn}<br><span class="min">'
-            f'{_periodo(u["fecha_corte"], int(v["dias"]))}</span>', catc))
+            f'{_periodo(u["fecha_corte"], int(v["dias"]))}</span>',
+            BORDE_BLANCO if catc == BLANCO else catc))
     ok_dsl = dsl[dsl["valor"].notna()]
     if not ok_dsl.empty:
         u = ok_dsl.iloc[-1]
@@ -462,7 +502,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
         else:
             ex = float(f["valor_equivalente"]) - float(f["media_cal"])
             col = "#dc2626" if ex >= 5 else ("#f97316" if ex >= 2
-                                             else ("#cbd5e1" if ex >= -2
+                                             else (BLANCO if ex >= -2
                                                    else "#93c5fd"))
             d_dsl.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
                           "valor": float(f["valor"]), "color": col,
@@ -512,7 +552,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
 {cab}
 <div class="tarjetas">{"".join(tarjetas)}</div>
 <div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True,
-   ancho_barra=38)}</div>
+   ancho_barra=38)}{_leyenda_spi()}</div>
 <div class="g"><h3>Días sin lluvia en la ventana</h3>
   {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}",
            ancho_barra=38)}
@@ -569,9 +609,9 @@ def _panel_enso() -> str:
         return ""
     u = df.iloc[-1]
 
-    etiquetas = [(str(f["temporada"]), str(int(f["anio"])))
+    etiquetas = [(_trimestre(f["fecha_central"]), str(int(f["anio"])))
                  for _, f in df.iterrows()]
-    titulos = [f'{f["temporada"]} {int(f["anio"])} — ONI {f["oni"]:+.2f}, '
+    titulos = [f'{_trimestre(f["fecha_central"])} {int(f["anio"])} — ONI {f["oni"]:+.2f}, '
                f'RONI {f["roni"]:+.2f}' for _, f in df.iterrows()]
     series = [
         {"nombre": "ONI", "color": "#1e293b",
@@ -589,17 +629,17 @@ def _panel_enso() -> str:
     return f"""<section class="cuenca ancho">
 <h2>El Niño / La Niña</h2>
 <p class="sub">Índices del Niño 3.4 del Climate Prediction Center de la NOAA.
-Son regionales: valen igual para las dos cuencas. Cada valor es el promedio de
-una temporada de tres meses, no de un mes.</p>
+Son regionales: valen igual para las dos cuencas. Cada valor corresponde al
+promedio de tres meses seguidos.</p>
 <div class="tarjetas">
 {_tarjeta("ONI", f'{u["oni"]:+.2f}',
-          f'{fase}<br><span class="min">Temporada {u["temporada"]} '
+          f'{fase}<br><span class="min">{_trimestre(u["fecha_central"])} '
           f'{int(u["anio"])}</span>', col)}
 {_tarjeta("RONI", f'{u["roni"]:+.2f}',
-          f'ONI relativo<br><span class="min">Temporada {u["temporada"]} '
+          f'ONI relativo<br><span class="min">{_trimestre(u["fecha_central"])} '
           f'{int(u["anio"])}</span>', col)}
 </div>
-<div class="g"><h3>ONI y RONI por temporada</h3>
+<div class="g"><h3>ONI y RONI por trimestre</h3>
 {_barras_agrupadas(etiquetas, series, bandas=(0.5, -0.5))}</div>
 </section>"""
 
@@ -673,13 +713,17 @@ header.top .sub{margin:0;color:var(--suave);font-size:13.5px}
 .eje{stroke:#94a3b8;stroke-width:1}
 .media{fill:none;stroke:#0f766e;stroke-width:2;stroke-dasharray:5 3}
 text{text-anchor:middle;font-family:inherit}
-.val{font-size:10.5px;fill:#334155;font-weight:600}
+.val{font-size:10.5px;fill:#334155;font-weight:600;
+     paint-order:stroke;stroke:#fff;stroke-width:3px}
 .val2{font-size:9px;fill:#475569;font-weight:600}
 .umbral{stroke:#cbd5e1;stroke-width:1;stroke-dasharray:3 3}
-.umbral-t{font-size:8.5px;fill:#94a3b8}
+.umbral-t{font-size:10px;font-weight:600}
 .ll{display:inline-flex;align-items:center;gap:5px;margin-right:14px}
 .ll i{width:12px;height:12px;border-radius:2px;display:inline-block;
-      background:none!important;border:2px solid currentColor}
+      border:2px solid}
+.cat{display:flex;flex-wrap:wrap;gap:3px 13px;margin-top:8px}
+.cat span{display:inline-flex;align-items:center;gap:5px}
+.cat i{width:11px;height:11px;border-radius:2px;border:1px solid}
 .nd{font-size:9px;fill:#94a3b8}
 .et{font-size:10px;fill:#475569}
 .et2{font-size:9px;fill:#94a3b8}
