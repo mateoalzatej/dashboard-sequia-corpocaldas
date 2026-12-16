@@ -47,3 +47,18 @@ def test_leyenda_con_las_siete_categorias():
 def test_normal_no_se_confunde_con_sin_dato():
     assert T.categoria_spi(0.0) == ("Normal", T.BLANCO)
     assert T.BLANCO != T.GRIS_SIN_DATO
+
+
+def test_los_dias_sin_lluvia_no_llevan_color_de_alerta(monkeypatch):
+    """Mientras no haya umbrales, 1 y 29 días sin lluvia se ven igual."""
+    base = {"fecha_corte": pd.Timestamp("2026-12-01"), "n_validos": 30,
+            "n_estaciones": 1, "media_cal": 10.0, "no_calculable": None}
+    filas = [{**base, "indicador": "DSL_dias", "valor": v,
+              "valor_equivalente": v} for v in (1.0, 10.0, 29.0)]
+    monkeypatch.setattr(T, "_indicadores", lambda _: pd.DataFrame(filas))
+    panel = T._panel_cuenca("qgrande")
+    dias = panel[panel.index("Días sin lluvia en la ventana"):]
+    svg = dias[dias.index("<svg"):dias.index("</svg>")]
+    assert svg.count(f'fill="{T.BLANCO}"') == 3
+    for rojo_o_azul in ("#dc2626", "#f97316", "#93c5fd"):
+        assert rojo_o_azul not in svg

@@ -462,17 +462,13 @@ def _panel_cuenca(cuenca_id: str) -> str:
     ok_dsl = dsl[dsl["valor"].notna()]
     if not ok_dsl.empty:
         u = ok_dsl.iloc[-1]
-        # se muestra lo medido, pero se compara el equivalente a la ventana
-        exceso = u["valor_equivalente"] - u["media_cal"]
-        color = "#dc2626" if exceso >= 5 else ("#f97316" if exceso >= 2
-                                               else "#cbd5e1")
         tarjetas.append(_tarjeta(
             "Días sin lluvia", f'{u["valor"]:.0f} de {u["n_validos"]:.0f}',
             f'media histórica {u["media_cal"]:.1f}<br>'
             f'<span class="min">'
             f'{_periodo(u["fecha_corte"], int(v["dias"]))}<br>'
             f'{u["n_validos"]:.0f} días con registro de {v["dias"]}</span>',
-            color))
+            BORDE_BLANCO))
 
     # ── graficos ──
     d_spi = []
@@ -500,12 +496,11 @@ def _panel_cuenca(cuenca_id: str) -> str:
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
                                     f'{f["no_calculable"]}'})
         else:
-            ex = float(f["valor_equivalente"]) - float(f["media_cal"])
-            col = "#dc2626" if ex >= 5 else ("#f97316" if ex >= 2
-                                             else (BLANCO if ex >= -2
-                                                   else "#93c5fd"))
+            # Un solo color a proposito: todavia no hay umbrales que digan
+            # cuantos dias sin lluvia son pocos o muchos. La referencia es la
+            # linea de la media.
             d_dsl.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
-                          "valor": float(f["valor"]), "color": col,
+                          "valor": float(f["valor"]), "color": BLANCO,
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
                                     f'{f["valor"]:.0f} días sin lluvia de '
                                     f'{f["n_validos"]:.0f} con registro. '
