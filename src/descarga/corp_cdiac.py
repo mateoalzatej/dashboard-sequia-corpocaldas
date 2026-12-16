@@ -550,6 +550,9 @@ def main() -> None:
     estaciones = cargar_estaciones()
     print(f"{len(estaciones)} series por descargar\n")
 
+    fallidas: list[str] = []
+    logradas = 0
+
     for _, fila in estaciones.iterrows():
         sk = int(fila["station_sk"])
         variable = str(fila["variable"]).strip()
@@ -567,6 +570,7 @@ def main() -> None:
             nuevo = consultar(sk, variable, inicio, fin, token)
         except Exception as e:
             print(f"    ERROR, se continua con las demas: {e}")
+            fallidas.append(etiqueta)
             continue
 
         if nuevo.empty:
@@ -584,9 +588,26 @@ def main() -> None:
         diario.to_csv(ruta_dia)
 
         validos = int(diario[variable].notna().sum())
+        logradas += 1
         print(f"    {len(nuevo)} registros nuevos | serie {len(completo)} "
               f"registros | {len(diario)} dias, {validos} validos "
               f"({validos / max(len(diario), 1):.1%})")
+
+    # Que el paso informe lo que de verdad paso. Atrapar el error de cada
+    # estacion sirve para no perder las demas, pero si se atrapan TODOS el
+    # paso terminaba normal y la bitacora lo anotaba como exito: el 15 de
+    # diciembre de 2026 quedo registrado cdiac=True sin haber bajado un solo
+    # registro, porque fallo la resolucion del nombre del servidor.
+    if fallidas and not logradas:
+        raise RuntimeError(
+            f"Ninguna de las {len(fallidas)} series se pudo descargar. "
+            f"Series: {', '.join(fallidas)}"
+        )
+    if fallidas:
+        print(f"\nAVISO: {len(fallidas)} de {len(estaciones)} series fallaron "
+              f"y {logradas} se bajaron bien.")
+        for e in fallidas:
+            print(f"  sin bajar: {e}")
 
     print("\nlisto")
 
