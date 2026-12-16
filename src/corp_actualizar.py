@@ -37,16 +37,17 @@ from __future__ import annotations
 
 import logging
 import os
-import subprocess
 import sys
 import time
 import traceback
 from datetime import date, datetime
 from pathlib import Path
 
-# Va antes de pandas a proposito: si falta una libreria, la instala y relanza.
+# Va antes de pandas a proposito: si al interprete le falta una libreria,
+# corp_entorno busca uno que cumpla y relanza, o prepara uno propio.
+import corp_entorno  # noqa: E402
+
 if __name__ == "__main__":
-    import corp_entorno
     corp_entorno.asegurar()
 
 import pandas as pd  # noqa: E402
@@ -69,64 +70,6 @@ CALCULAR: bool = True
 GENERAR_TABLERO: bool = True
 
 log = logging.getLogger("actualizar")
-
-
-# Libreria que delata si el interprete es el correcto. Se escoge PyYAML
-# porque solo la tiene el entorno del proyecto.
-LIBRERIA_TESTIGO = "yaml"
-SENTINELA = "CORP_SEQUIA_RELANZADO"
-
-
-def _venv_del_proyecto() -> Path | None:
-    """Busca el interprete del entorno del proyecto.
-
-    Mira en el mismo orden que actualizar.bat: primero .venv dentro del
-    proyecto, que es lo normal al clonar el repositorio, y despues el
-    .venv que esta dos carpetas mas arriba, el de CORPOCALDAS.
-
-    Returns:
-        Ruta al python.exe, o None si no hay ninguno utilizable.
-    """
-    nombre = "python.exe" if sys.platform == "win32" else "python"
-    sub = "Scripts" if sys.platform == "win32" else "bin"
-    for base in (RAIZ / ".venv", RAIZ.parents[1] / ".venv"):
-        cand = base / sub / nombre
-        if cand.exists():
-            return cand
-    return None
-
-
-def _asegurar_interprete() -> None:
-    """Si el interprete en uso no sirve, se vuelve a lanzar con el del proyecto.
-
-    VS Code corre el archivo activo con el interprete que tenga seleccionado
-    para el workspace, que en una carpeta con varios proyectos puede ser el de
-    otro. Pasarse de entorno sin darse cuenta es facil y el sintoma es confuso:
-    la descarga funciona, el calculo falla y el tablero se queda con la fecha
-    de la corrida anterior.
-
-    En vez de fallar, se relanza. El sentinela en el entorno evita que dos
-    interpretes igual de incompletos se llamen en circulo.
-    """
-    import importlib.util
-
-    if importlib.util.find_spec(LIBRERIA_TESTIGO) is not None:
-        return                                   # el interprete sirve
-    if os.environ.get(SENTINELA):
-        return                                   # ya se relanzo una vez
-
-    otro = _venv_del_proyecto()
-    if otro is None or otro.resolve() == Path(sys.executable).resolve():
-        return                                   # no hay a donde ir
-
-    print(f"  El interprete en uso no tiene {LIBRERIA_TESTIGO}:")
-    print(f"    {sys.executable}")
-    print(f"  Se vuelve a lanzar con el del proyecto:")
-    print(f"    {otro}\n")
-
-    entorno = dict(os.environ, **{SENTINELA: "1"})
-    sys.exit(subprocess.run([str(otro), str(Path(__file__).resolve()),
-                             *sys.argv[1:]], env=entorno).returncode)
 
 
 def _preparar_bitacora() -> Path:
@@ -367,7 +310,6 @@ def main() -> int:
     Returns:
         0 si todos los pasos pedidos salieron bien, 1 si alguno fallo.
     """
-    _asegurar_interprete()
     bitacora = _preparar_bitacora()
     log.info("Actualizacion del %s",
              datetime.now().strftime("%Y-%m-%d %H:%M"))
@@ -376,8 +318,8 @@ def main() -> int:
     # imprime antes de que exista este archivo, asi que sin esta linea no hay
     # forma de saber despues si se relanzo o si VS Code cambio de entorno.
     log.info("Interprete: %s", sys.executable)
-    if os.environ.get(SENTINELA):
-        log.info("  (se relanzo: el interprete original no servia)")
+    if os.environ.get(corp_entorno.MARCA):
+        log.info("  (se relanzo: al interprete original le faltaban librerias)")
 
     resultados: dict[str, tuple[bool, float, str]] = {}
 

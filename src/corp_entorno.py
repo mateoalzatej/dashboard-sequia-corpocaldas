@@ -3,10 +3,16 @@ corp_entorno.py
 ---------------
 Garantiza que la corrida tenga sus librerias, la lance quien la lance.
 
-Si al interprete en uso le falta algo de requirements.txt, crea .venv dentro
-del proyecto, instala ahi lo necesario y vuelve a lanzar el mismo comando con
-ese entorno. Asi no hay que saber cual Python usar ni preparar nada antes:
-sirve igual desde actualizar.bat, desde VS Code o desde una terminal.
+Si al interprete en uso le falta algo de requirements.txt, busca uno que si
+cumpla y vuelve a lanzar el mismo comando con el. Busca en dos sitios: .venv
+dentro del proyecto y el .venv que esta dos carpetas mas arriba, el de
+CORPOCALDAS. Solo si ninguno sirve crea .venv en el proyecto e instala ahi.
+
+Nunca instala nada en el entorno de CORPOCALDAS: lo usa, si cumple, pero es
+compartido con otros trabajos y no le corresponde a este proyecto tocarlo.
+
+Asi no hay que saber cual Python usar ni preparar nada antes: sirve igual
+desde actualizar.bat, desde VS Code o desde una terminal.
 
 Solo usa la libreria estandar: tiene que funcionar cuando no hay nada mas.
 
@@ -59,10 +65,32 @@ def faltantes(requisitos: Path = REQUISITOS) -> list[str]:
     return faltan
 
 
-def _python_del_proyecto() -> Path:
-    """Ruta del interprete de .venv, segun el sistema operativo."""
+def _ruta_python(base: Path) -> Path:
+    """Ruta del interprete dentro de un entorno, segun el sistema operativo."""
     sub = ("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")
-    return RAIZ.joinpath(".venv", *sub)
+    return base.joinpath(*sub)
+
+
+def candidatos() -> list[Path]:
+    """Entornos donde buscar un interprete completo, en orden de preferencia.
+
+    1. .venv dentro del proyecto. Es lo normal al clonar el repositorio, y es
+       el unico donde este modulo se permite instalar.
+    2. El .venv que esta dos carpetas mas arriba, el de CORPOCALDAS. Ahi estan
+       las librerias en la maquina donde se desarrollo el proyecto. Se usa si
+       sirve, pero NUNCA se instala nada en el: es un entorno compartido con
+       otros trabajos y no le corresponde a este proyecto modificarlo.
+
+    Returns:
+        Rutas a los interpretes, existan o no.
+    """
+    return [_ruta_python(RAIZ / ".venv"),
+            _ruta_python(RAIZ.parents[1] / ".venv")]
+
+
+def _python_del_proyecto() -> Path:
+    """Interprete del entorno propio, el unico donde se puede instalar."""
+    return candidatos()[0]
 
 
 def _relanzar(py: Path) -> None:
@@ -91,11 +119,23 @@ def asegurar() -> None:
     if os.environ.get(MARCA):
         sys.exit("No se pudo completar el entorno. Falta: " + ", ".join(faltan))
 
+    # Antes de preparar nada se busca un entorno que ya sirva. Instalar es lo
+    # ultimo: tarda minutos y necesita internet.
+    actual = Path(sys.executable).resolve()
+    for otro in candidatos():
+        if otro.resolve() == actual:
+            continue                      # es el que acaba de fallar
+        if _completo(otro):
+            print(f"A este Python le falta: {', '.join(faltan)}\n"
+                  f"  {sys.executable}\n"
+                  f"Se vuelve a lanzar con un entorno que si cumple:\n"
+                  f"  {otro}\n", flush=True)
+            _relanzar(otro)
+
     py = _python_del_proyecto()
-    if _completo(py):
-        _relanzar(py)
     print(f"A este Python le falta: {', '.join(faltan)}\n"
-          f"Se prepara un entorno propio en {py.parents[1]}\n"
+          f"Ningun entorno conocido cumple, asi que se prepara uno propio en "
+          f"{py.parents[1]}\n"
           "(solo la primera vez; necesita internet y tarda unos minutos)",
           flush=True)
     try:
