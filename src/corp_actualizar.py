@@ -365,6 +365,12 @@ def main() -> int:
     log.info("Actualizacion del %s",
              datetime.now().strftime("%Y-%m-%d %H:%M"))
     log.info("Bitacora: %s", bitacora)
+    # Queda escrito con que interprete corrio. El aviso de relanzamiento se
+    # imprime antes de que exista este archivo, asi que sin esta linea no hay
+    # forma de saber despues si se relanzo o si VS Code cambio de entorno.
+    log.info("Interprete: %s", sys.executable)
+    if os.environ.get(SENTINELA):
+        log.info("  (se relanzo: el interprete original no servia)")
 
     resultados: dict[str, tuple[bool, float, str]] = {}
 
