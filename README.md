@@ -40,15 +40,51 @@ Si una ventana no reúne los días con dato que exige el YAML, el corte sale com
 **no calculable**, con el motivo. No se rellena ni se sustituye por otra
 estación.
 
+### Ventanas incompletas
+
+A una ventana le pueden faltar hasta 6 de los 30 días. Para que un día sin dato
+no cuente como un día sin lluvia, la lluvia y los días secos se llevan a la
+ventana completa, × 30 / días con dato, igual en la operación que en la
+climatología (`ventanas.escalar_faltantes` en el YAML). No se inventa ningún
+dato diario: solo se ajusta el total. El CSV guarda lo medido en `valor_bruto` y
+lo que se comparó en `valor_equivalente`; el tablero muestra lo medido.
+
+Quitando 6 días a ventanas completas de 1991-2020, el SPI sin escalar queda en
+promedio 0.56 más seco en quebrada Grande y 0.42 en Tapias. Escalado, el sesgo
+es de 0.01 y 0.04, aunque cada corte conserva un error medio de 0.31 y 0.25.
+
+### Confianza del SPI
+
+Cada corte con días faltantes se revisa solo, siempre con la misma regla:
+
+1. Se calcula el SPI como si no hubiera llovido en los días sin dato.
+2. Se calcula como si hubiera llovido mucho: el percentil 90 de lo que cayó en
+   **esas mismas fechas** en los años de calibración
+   (`confianza.cuantil_faltantes` en el YAML).
+3. Si esos dos valores y el publicado caen en la misma categoría, es **firme**.
+   Si no, es **preliminar**, y el tablero lo dibuja con barra punteada.
+
+En la misma prueba, con 2, 4 y 6 días faltantes, la categoría resultó
+equivocada en el 1 a 3 % de los firmes y en el 32 a 40 % de los preliminares.
+Escalar hace que se escapen algunas sequías que sin escalar sí se veían: las
+127 que se escaparon quedaron marcadas como preliminares.
+
+**Que un valor sea extremo o no tenga antecedentes no lo vuelve preliminar.** El
+tope de ±3.09 se publica como «≤ -3.09» porque ahí el número es una cota. La
+regla solo evalúa los días faltantes: no detecta un pluviómetro que mida mal;
+para eso hay que contrastarlo con estaciones vecinas.
+
 ## Cómo se corre
 
-Entorno: el venv de CORPOCALDAS (`CORPOCALDAS/.venv`). Dependencias en
-`requirements.txt`; la descarga usa `urllib` de la librería estándar.
+**Cualquiera debe poder lanzarlo desde un clon limpio.** Lo único que se pone a
+mano, una sola vez, es el token del CDIAC en `config/cdiac_credenciales.txt`, en
+una sola línea. Ese archivo está en el `.gitignore` y no se sube nunca.
 
-Primero, pegar el token del CDIAC en `config/cdiac_token.txt`, en una sola
-línea. Ese archivo está en el `.gitignore` y no se sube nunca.
+Las librerías no hay que prepararlas. Si al Python que lo lanza le falta alguna,
+`corp_entorno.py` crea `.venv` dentro del proyecto, instala `requirements.txt` y
+vuelve a lanzar la corrida ahí. Solo pasa la primera vez y necesita internet.
 
-Después, todo en un comando:
+Todo va en un comando:
 
 ```bash
 python src/corp_actualizar.py
@@ -86,6 +122,16 @@ terminal.** Los parámetros metodológicos —periodo de calibración, largo de
 ventana, umbrales, días de corte— están en `config/<cuenca>.yaml`. Los
 operativos —rango de descarga, modo de cálculo— son constantes al principio de
 cada script, en un bloque marcado `Configuración (editar aquí)`.
+
+### Nada puesto a mano en los resultados
+
+Lo que muestra el tablero se calcula en cada corrida. Las `observaciones` de
+`estaciones_simac.csv` son notas para quien mantiene la lista: no salen al
+tablero ni cambian el cálculo. Un juicio sobre los datos de una estación tiene
+que salir de una regla en el código, no de una frase en un archivo.
+
+`tests/test_corrida_completa.py` lo vigila: copia solo los archivos versionados,
+simula el CDIAC y la NOAA, corre la cadena entera y comprueba el tablero.
 
 ## Estructura
 
@@ -150,6 +196,7 @@ del 100 % en el umbral de SPI < −1 sobre 462 meses comparables.
 hasta que el CPC publica el observado de esa temporada.
 
 ```bash
+pip install -r requirements-pruebas.txt
 python -m pytest tests/ -v
 ```
 
@@ -170,16 +217,16 @@ después.
 
 ## Estado
 
-**Río Tapias funciona.** Dos estaciones activas dentro de la cuenca —Neira
+**Río Tapias funciona.** Dos estaciones reportando dentro de la cuenca —Neira
 Alcaldía (1973 m) y Río Tapias (825 m)— y los cuatro cortes de noviembre de
 2026 calculables. La serie areal saca los cuatro aunque Neira Alcaldía sola
 solo alcance tres: los días que esa falló los cubrió la otra.
 
-**Quebrada Grande está limitada.** De sus tres estaciones, una está muda desde
-septiembre de 2026, otra no está habilitada en el sistema de consultas del
-CDIAC, y la única que responde —Marmato Alcaldía— tiene problemas de medición
-conocidos y subregistra. Sus valores no son publicables hasta revisar la
-estación.
+**Quebrada Grande depende de una sola estación.** De sus tres estaciones, una
+está muda desde septiembre de 2026 y otra no está habilitada en el sistema de
+consultas del CDIAC. La única que responde es Marmato Alcaldía, que está fuera
+de la cuenca y hoy no tiene otra configurada para contrastarse. Cuántos días y registros
+entregó en cada ventana lo calcula el tablero en cada corrida.
 
 **Fuera de alcance por ahora:** SSI (la estación Río Tapias solo entrega caudal
 en el 9.9 % de sus registros), y SPEI, ETP, ETR, IA y SDI por decisión

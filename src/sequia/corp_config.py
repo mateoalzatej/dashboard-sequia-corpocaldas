@@ -88,7 +88,8 @@ def _validar(cfg: Any, cuenca_id: str, ruta: Path) -> None:
             raise ValueError(f"{ruta.name}: {mensaje}")
 
     exigir(isinstance(cfg, dict), "el YAML no contiene un diccionario")
-    for seccion in ("cuenca", "calibracion", "ventanas", "indicadores"):
+    for seccion in ("cuenca", "calibracion", "ventanas", "confianza",
+                    "indicadores"):
         exigir(seccion in cfg, f"falta la seccion '{seccion}'")
 
     exigir(cfg["cuenca"].get("id") == cuenca_id,
@@ -115,14 +116,21 @@ def _validar(cfg: Any, cuenca_id: str, ruta: Path) -> None:
 
     v = cfg["ventanas"]
     for clave in ("dias", "min_validos_frac", "cortes_dias_mes",
-                  "min_anios_calibracion"):
+                  "min_anios_calibracion", "escalar_faltantes"):
         exigir(clave in v, f"falta ventanas.{clave}")
     exigir(int(v["dias"]) > 0, "ventanas.dias debe ser positivo")
+    exigir(isinstance(v["escalar_faltantes"], bool),
+           "ventanas.escalar_faltantes debe ser true o false: "
+           f"{v['escalar_faltantes']!r}")
     exigir(0 < float(v["min_validos_frac"]) <= 1,
            f"ventanas.min_validos_frac fuera de (0, 1]: {v['min_validos_frac']}")
     exigir(all(int(d) in DIAS_MES_VALIDOS for d in v["cortes_dias_mes"]),
            f"ventanas.cortes_dias_mes debe estar entre 1 y 28: "
            f"{v['cortes_dias_mes']}")
+    q = (cfg["confianza"] or {}).get("cuantil_faltantes")
+    exigir(q is not None, "falta confianza.cuantil_faltantes")
+    exigir(0 < float(q) <= 1,
+           f"confianza.cuantil_faltantes fuera de (0, 1]: {q}")
     n_anios = int(anios[1]) - int(anios[0]) + 1
     exigir(int(v["min_anios_calibracion"]) <= n_anios,
            f"ventanas.min_anios_calibracion ({v['min_anios_calibracion']}) es "
@@ -183,10 +191,10 @@ def serie_calibracion(cfg: dict[str, Any]) -> pd.Series:
 
 def series_operativas(cfg: dict[str, Any],
                       variable: str = "precipitacion") -> dict[str, pd.Series]:
-    """Carga las series diarias operativas de las estaciones activas.
+    """Carga las series diarias operativas de las estaciones de la cuenca.
 
     Lee data/estaciones/estaciones_simac.csv, se queda con las filas de esta
-    cuenca marcadas activa=si, y para cada una abre el diario que dejo
+    cuenca, y para cada una abre el diario que dejo
     corp_cdiac.py. Una estacion sin archivo se omite con aviso: la regla es
     que si no hay dato, el indicador no se calcula, no que se reemplace.
 
@@ -196,15 +204,14 @@ def series_operativas(cfg: dict[str, Any],
 
     Returns:
         Diccionario {nombre de estacion: serie diaria}. Vacio si ninguna
-        estacion activa tiene datos en disco.
+        estacion tiene datos en disco.
     """
     raiz = raiz_proyecto()
     cuenca_id = cfg["cuenca"]["id"]
     inv = pd.read_csv(raiz / "data" / "estaciones" / "estaciones_simac.csv",
                       dtype={"station_sk": "Int64"})
     sel = inv[(inv["cuenca"] == cuenca_id)
-              & (inv["variable"] == variable)
-              & (inv["activa"].astype(str).str.strip().str.lower() == "si")]
+              & (inv["variable"] == variable)]
 
     series: dict[str, pd.Series] = {}
     for _, fila in sel.iterrows():
@@ -247,7 +254,7 @@ def poligono_cuenca(cfg: dict[str, Any]):
 
 def puntos_estaciones(cfg: dict[str, Any],
                       variable: str = "precipitacion") -> dict[str, Any]:
-    """Coordenadas de las estaciones activas, proyectadas a EPSG:9377.
+    """Coordenadas de las estaciones de la cuenca, proyectadas a EPSG:9377.
 
     Args:
         cfg: configuracion de la cuenca.
@@ -263,8 +270,7 @@ def puntos_estaciones(cfg: dict[str, Any],
         raiz_proyecto() / "data" / "estaciones" / "estaciones_simac.csv",
         dtype={"station_sk": "Int64"})
     sel = inv[(inv["cuenca"] == cfg["cuenca"]["id"])
-              & (inv["variable"] == variable)
-              & (inv["activa"].astype(str).str.strip().str.lower() == "si")]
+              & (inv["variable"] == variable)]
     sel = sel.dropna(subset=["lon", "lat"])
     if sel.empty:
         return {}

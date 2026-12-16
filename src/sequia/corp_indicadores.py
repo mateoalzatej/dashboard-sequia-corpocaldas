@@ -7,7 +7,7 @@ escribe el resultado en salidas/.
 Indicadores implementados:
   SPI       suma de la ventana, estandarizada por gamma mixta contra la misma
             ventana calendario en cada ano de la climatologia.
-  DSL_dias  dias secos de la ventana (PPT < 1 mm). Es el conteo tal cual, y es
+  DSL_dias  dias secos de la ventana (PPT < 1 mm). Es el conteo medido, y es
             lo que va al tablero.
   DSL_pct   esos mismos dias secos como percentil dentro de la muestra de
             calibracion.
@@ -36,6 +36,14 @@ Dos modos:
 La salida es larga: un renglon por cuenca, origen, indicador y corte. El valor
 que se publica es el de tipo "areal"; las filas por estacion quedan para
 diagnostico, para ver si una estacion esta tirando el promedio.
+
+A una ventana le pueden faltar dias. Con ventanas.escalar_faltantes, la lluvia y
+los dias secos se llevan a la ventana completa antes de compararlos con la
+climatologia: valor_bruto guarda lo medido y valor_equivalente lo escalado.
+
+Cada SPI lleva su confianza. "firme": la categoria es la misma haya llovido o no
+en los dias sin dato. "preliminar": la categoria cambiaria. La regla es
+de corp_ventanas.evaluar_confianza() y no depende de que el valor sea extremo.
 
 Si la ventana no reune los dias con dato que exige el YAML, el corte sale como
 no calculable, con el motivo. No se rellena ni se sustituye por otra estacion.
@@ -75,8 +83,10 @@ DE_OTRO_MODULO = {"ONI": "src/descarga/corp_enso.py",
                   "SSI": "pendiente: transposicion de caudales de La Paila"}
 
 COLUMNAS = ["cuenca", "origen", "tipo", "indicador", "publicar", "fecha_corte",
-            "valor", "unidad", "valor_bruto", "unidad_bruto", "n_validos",
-            "n_anios_cal", "media_cal", "no_calculable"]
+            "valor", "unidad", "valor_bruto", "valor_equivalente",
+            "unidad_bruto", "n_validos",
+            "n_anios_cal", "media_cal", "no_calculable", "valor_piso",
+            "valor_techo", "confianza", "n_estaciones"]
 
 
 def _cortes(cfg: dict, serie_op: pd.Series) -> pd.DatetimeIndex:
@@ -117,6 +127,7 @@ def _base(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
         cal=(int(cfg["calibracion"]["anios"][0]),
              int(cfg["calibracion"]["anios"][1])),
         min_anios=int(v["min_anios_calibracion"]),
+        escalar=bool(v["escalar_faltantes"]),
     )
 
 
@@ -173,10 +184,17 @@ def _armar(cfg: dict, df: pd.DataFrame, origen: str, tipo: str,
         "indicador": indicador, "publicar": publicar,
         "fecha_corte": df["fecha_corte"],
         "valor": df[columna], "unidad": unidad,
-        "valor_bruto": df["valor_bruto"], "unidad_bruto": unidad_bruto,
+        "valor_bruto": df["valor_bruto"],
+        "valor_equivalente": df["valor_equivalente"],
+        "unidad_bruto": unidad_bruto,
         "n_validos": df["n_validos"], "n_anios_cal": df["n_anios_cal"],
         "media_cal": df["media_cal"],
         "no_calculable": _motivo(cfg, df, columna, requiere_clim),
+        # solo el SPI trae confianza; en los demas queda vacio
+        "valor_piso": df.get("valor_piso", np.nan),
+        "valor_techo": df.get("valor_techo", np.nan),
+        "confianza": df.get("confianza", ""),
+        "n_estaciones": np.nan,          # lo llena main() en la serie areal
     })
     return out[COLUMNAS]
 
@@ -201,6 +219,13 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
     if "SPI" in pedidos:
         df = _base(cfg, serie_cal, serie_op, como="suma", metodo="gamma")
         if not df.empty:
+            df = V.evaluar_confianza(
+                df, serie_cal, serie_op, dias=int(cfg["ventanas"]["dias"]),
+                min_validos=C.min_validos(cfg),
+                cal=(int(cfg["calibracion"]["anios"][0]),
+                     int(cfg["calibracion"]["anios"][1])),
+                cuantil=float(cfg["confianza"]["cuantil_faltantes"]),
+                escalar=bool(cfg["ventanas"]["escalar_faltantes"]))
             partes.append(_armar(cfg, df, origen, tipo, "SPI",
                                  "adimensional", "mm", "valor",
                                  publicar=True))
@@ -208,7 +233,7 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
     if "DSL" in pedidos:
         df = _base(cfg, serie_cal, serie_op, como="secos", metodo="percentil")
         if not df.empty:
-            # El conteo tal cual: lo que va al tablero. No depende de la
+            # El conteo medido, sin escalar: lo que va al tablero. No depende de la
             # climatologia, asi que sobrevive donde el percentil no.
             dias = df.assign(_dias=df["valor_bruto"])
             partes.append(_armar(cfg, dias, origen, tipo, "DSL_dias",
@@ -218,14 +243,32 @@ def calcular(cfg: dict, serie_cal: pd.Series, serie_op: pd.Series,
             partes.append(_armar(cfg, df, origen, tipo, "DSL_pct",
                                  "percentil 0-100", "dias secos", "valor"))
 
-            # anomalia respecto a la climatologia de esa misma ventana
-            anom = df.assign(_anom=df["valor_bruto"] - df["media_cal"])
+            # anomalia respecto a la climatologia de esa misma ventana, con
+            # el conteo llevado a la ventana completa
+            anom = df.assign(_anom=df["valor_equivalente"] - df["media_cal"])
             anom.loc[df["media_cal"].isna(), "_anom"] = np.nan
             partes.append(_armar(cfg, anom, origen, tipo, "DSL_anom",
                                  "dias", "dias secos", "_anom"))
 
     return (pd.concat(partes, ignore_index=True) if partes
             else pd.DataFrame(columns=COLUMNAS))
+
+
+def contar_estaciones(estaciones: dict[str, pd.Series],
+                      cortes: pd.Series, dias: int) -> list[int]:
+    """Cuantas estaciones distintas aportaron al menos un dia a cada ventana.
+
+    Args:
+        estaciones: {nombre: serie diaria}, sin la serie areal.
+        cortes: fechas de corte.
+        dias: largo de la ventana.
+
+    Returns:
+        Un entero por corte.
+    """
+    return [sum(int(s.loc[t - pd.Timedelta(days=dias - 1):t].notna().any())
+                for s in estaciones.values())
+            for t in pd.DatetimeIndex(cortes)]
 
 
 def _fuentes(cfg: dict, serie_cal: pd.Series
@@ -307,6 +350,13 @@ def main() -> None:
             if df.empty:
                 print(f"  {origen}: sin cortes en el rango disponible")
                 continue
+            if tipo == "areal" and MODO == "operacion":
+                # solo las que entran a la serie areal, no toda la lista
+                puntos = C.puntos_estaciones(cfg)
+                usadas = {n: s for n, s in fuentes.items()
+                          if n != origen and n in puntos}
+                df["n_estaciones"] = contar_estaciones(
+                    usadas, df["fecha_corte"], int(v["dias"]))
             partes.append(df)
             marca = "   <== publicable" if tipo == "areal" else ""
             print(f"\n  {origen}{marca}")
@@ -321,7 +371,7 @@ def main() -> None:
                               f"bruto {f['valor_bruto']:7.1f} "
                               f"{f['unidad_bruto']:11s} "
                               f"media {f['media_cal']:6.1f}  "
-                              f"-> {f['valor']:+8.2f}")
+                              f"-> {f['valor']:+8.2f}  {f['confianza']}")
                     else:
                         print(f"      {f['fecha_corte'].date()}  "
                               f"no calculable: {f['no_calculable']}")

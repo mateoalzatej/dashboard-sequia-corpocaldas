@@ -59,9 +59,10 @@ FECHA_FIN: str | None = None
 # minutos.
 DIAS_HISTORIA_INICIAL: int = 400
 
-# Cuencas a procesar y si se incluyen las filas marcadas activa=no.
+# Cuencas a procesar. Se consultan TODAS sus estaciones en cada corrida: una
+# que no reporta no aporta dias y queda fuera sola, y cuando vuelve a reportar
+# entra sola. No hay una lista de activas que mantener a mano.
 CUENCAS: tuple[str, ...] = ("qgrande", "tapias")
-INCLUIR_INACTIVAS: bool = False
 
 # Fraccion minima de los registros esperados del dia para darlo por valido.
 # Los esperados salen de measurements_per_day del catalogo; si viene vacio se
@@ -461,8 +462,6 @@ def cargar_estaciones() -> pd.DataFrame:
     ruta = raiz_proyecto() / "data" / "estaciones" / "estaciones_simac.csv"
     df = pd.read_csv(ruta, dtype={"station_sk": "Int64"})
     df = df[df["cuenca"].isin(CUENCAS)]
-    if not INCLUIR_INACTIVAS:
-        df = df[df["activa"].astype(str).str.strip().str.lower() == "si"]
     faltan = df["station_sk"].isna()
     if faltan.any():
         for _, f in df[faltan].iterrows():

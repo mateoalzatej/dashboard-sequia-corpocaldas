@@ -14,7 +14,7 @@ con los datos de la semana pasada y la bitacora lo dice. Lo que nunca pasa es
 que un paso roto deje el resultado anterior pisado a medias: cada modulo
 escribe su archivo completo o no lo toca.
 
-Ademas revisa cuanto lleva callada cada estacion activa. Una estacion muda no
+Ademas revisa cuanto lleva callada cada estacion. Una estacion muda no
 rompe nada -el indicador sale como no calculable- pero si nadie mira la
 bitacora, puede pasar meses asi. Eso ya ocurrio dos veces en este proyecto.
 
@@ -44,7 +44,12 @@ import traceback
 from datetime import date, datetime
 from pathlib import Path
 
-import pandas as pd
+# Va antes de pandas a proposito: si falta una libreria, la instala y relanza.
+if __name__ == "__main__":
+    import corp_entorno
+    corp_entorno.asegurar()
+
+import pandas as pd  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src" / "descarga"))
@@ -235,31 +240,30 @@ def _paso(nombre: str, funcion) -> tuple[bool, float, str]:
 
 
 def revisar_silencios() -> pd.DataFrame:
-    """Mira cuanto lleva sin reportar cada estacion activa.
+    """Mira cuanto lleva sin reportar cada estacion de la lista.
 
     Returns:
         DataFrame con cuenca, estacion, variable, ultimo dato y dias callada.
-        Vacio si no hay estaciones activas con archivo en disco.
+        Una estacion que nunca ha entregado datos sale como "sin datos".
     """
     inv = pd.read_csv(RAIZ / "data" / "estaciones" / "estaciones_simac.csv",
                       dtype={"station_sk": "Int64"})
-    activas = inv[inv["activa"].astype(str).str.strip().str.lower() == "si"]
 
     filas = []
-    for _, f in activas.iterrows():
+    for _, f in inv.iterrows():
         ruta = (RAIZ / "data" / "processed"
                 / f"diario_{int(f['station_sk'])}_{f['variable']}.csv")
         if not ruta.exists():
             filas.append({"cuenca": f["cuenca"], "estacion": f["nombre"],
                           "variable": f["variable"], "ultimo_dato": None,
-                          "dias_callada": None, "estado": "sin archivo"})
+                          "dias_callada": None, "estado": "sin datos"})
             continue
         s = pd.read_csv(ruta, parse_dates=["fecha"], index_col="fecha")
         s = s[f["variable"]].dropna()
         if s.empty:
             filas.append({"cuenca": f["cuenca"], "estacion": f["nombre"],
                           "variable": f["variable"], "ultimo_dato": None,
-                          "dias_callada": None, "estado": "sin datos validos"})
+                          "dias_callada": None, "estado": "sin datos"})
             continue
         ultimo = s.index.max().date()
         dias = (date.today() - ultimo).days
@@ -290,7 +294,9 @@ def _redactar(fila: pd.Series) -> tuple[str, str]:
 
     if ind == "SPI":
         lectura = f"SPI {v:+.2f}"
-        contexto = f"{bruto:.1f} mm en la ventana, media historica {media:.1f}"
+        contexto = (f"{bruto:.1f} mm medidos, equivalen a "
+                    f"{fila['valor_equivalente']:.1f} en la ventana completa; "
+                    f"media historica {media:.1f}")
     elif ind == "DSL_dias":
         lectura = f"{v:.0f} dias sin lluvia"
         contexto = f"media historica {media:.1f}"
@@ -332,6 +338,7 @@ def resumen_indicadores(solo_tablero: bool = True) -> pd.DataFrame:
                           "valor": round(float(u["valor"]), 2),
                           "unidad": u["unidad"],
                           "valor_bruto": float(u["valor_bruto"]),
+                          "valor_equivalente": float(u["valor_equivalente"]),
                           "unidad_bruto": u["unidad_bruto"],
                           "media_cal": float(u["media_cal"]),
                           "n_validos": int(u["n_validos"]),
@@ -387,16 +394,16 @@ def main() -> int:
 
     log.info("")
     log.info("=" * 70)
-    log.info("ESTADO DE LAS ESTACIONES ACTIVAS")
+    log.info("ESTADO DE LAS ESTACIONES")
     log.info("=" * 70)
     silencios = revisar_silencios()
     for _, f in silencios.iterrows():
         marca = "  <== AVISO" if f["estado"] == "AVISO" else ""
-        log.info("  %-10s %-32s %-14s ultimo %s, %s dias%s",
-                 f["cuenca"], str(f["estacion"])[:32], f["variable"],
-                 f["ultimo_dato"] or "nunca",
-                 f["dias_callada"] if f["dias_callada"] is not None else "?",
-                 marca)
+        # pandas pasa los None a NaN, asi que se pregunta con isna()
+        cuando = ("sin datos" if pd.isna(f["dias_callada"]) else
+                  f"ultimo {f['ultimo_dato']}, {int(f['dias_callada'])} dias")
+        log.info("  %-10s %-32s %-14s %s%s", f["cuenca"],
+                 str(f["estacion"])[:32], f["variable"], cuando, marca)
     avisos = silencios[silencios["estado"] == "AVISO"]
     if not avisos.empty:
         log.warning("  %d estacion(es) llevan %d dias o mas sin reportar. "

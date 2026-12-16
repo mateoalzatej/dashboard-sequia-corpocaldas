@@ -33,10 +33,12 @@ RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "src" / "sequia"))
 
 import corp_config as C  # noqa: E402
+import corp_ventanas as V  # noqa: E402
 
 # ── Configuracion (editar aqui) ────────────────────────────────────────────
 CUENCAS: tuple[str, ...] = ("qgrande", "tapias")
 MESES_A_MOSTRAR: int = 3
+DIAS_REPORTANDO: int = 7      # el CDIAC actualiza cada semana
 SALIDA = "dashboard/corp_tablero_sequia.html"
 
 # Escala de la OMM para el SPI. Son categorias descriptivas del indice, no
@@ -94,6 +96,19 @@ def categoria_spi(v: float) -> tuple[str, str]:
     return "Normal", "#cbd5e1"
 
 
+def texto_spi(v: float) -> str:
+    """Valor del SPI para mostrar; en el tope del calculo usa ≤ o ≥.
+
+    El indice se recorta a ±3.09, asi que ahi el numero es una cota y no una
+    medida: publicar "-3.09" a secas aparenta una precision que no tiene.
+    """
+    if v <= -V.SPI_LIMITE:
+        return f"≤ -{V.SPI_LIMITE}"
+    if v >= V.SPI_LIMITE:
+        return f"≥ +{V.SPI_LIMITE}"
+    return f"{v:+.2f}"
+
+
 # ── Graficos en SVG ────────────────────────────────────────────────────────
 def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
             cero_al_medio: bool = True, media: list[float] | None = None,
@@ -103,6 +118,8 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
     Args:
         datos: lista de {etiqueta, valor, color, titulo}. valor None dibuja
             una barra vacia, que es como se muestran los cortes sin calcular.
+            Opcionales: preliminar (True dibuja la barra en contorno) y texto
+            (reemplaza la etiqueta numerica).
         alto: alto del area de dibujo en px.
         ancho_barra: ancho de cada barra con su separacion.
         cero_al_medio: True ubica el cero segun el rango (para el SPI, que es
@@ -153,11 +170,14 @@ def _barras(datos: list[dict], alto: int = 170, ancho_barra: int = 46,
             top, h = (yv, y0 - yv) if v >= 0 else (y0, yv - y0)
             partes.append(
                 f'<rect x="{cx - bw/2:.1f}" y="{top:.1f}" width="{bw:.1f}" '
-                f'height="{max(h, 1.5):.1f}" fill="{d["color"]}" rx="2">'
-                f'<title>{titulo}</title></rect>')
+                f'height="{max(h, 1.5):.1f}" fill="{d["color"]}" rx="2"'
+                + (f' fill-opacity=".22" stroke="{d["color"]}" '
+                   f'stroke-width="1.5" stroke-dasharray="4 2"'
+                   if d.get("preliminar") else "")
+                + f'><title>{titulo}</title></rect>')
             ty = top - 5 if v >= 0 else top + h + 13
             partes.append(f'<text x="{cx:.1f}" y="{ty:.1f}" class="val">'
-                          f'{formato.format(v)}</text>')
+                          f'{d.get("texto") or formato.format(v)}</text>')
         partes.append(f'<text x="{cx:.1f}" y="{alto + 16:.1f}" class="et">'
                       f'{html.escape(d["etiqueta"][:5])}</text>')
         partes.append(f'<text x="{cx:.1f}" y="{alto + 30:.1f}" class="et2">'
@@ -284,26 +304,44 @@ def _indicadores(cuenca_id: str) -> pd.DataFrame:
     return df[df["fecha_corte"] >= desde].sort_values("fecha_corte")
 
 
-def _estaciones(cuenca_id: str) -> pd.DataFrame:
-    """Estaciones de la cuenca con su estado y cuanto llevan sin reportar."""
+def _estaciones(cuenca_id: str, corte: pd.Timestamp,
+                dias_ventana: int) -> pd.DataFrame:
+    """Estado de las estaciones de la cuenca, medido sobre los datos.
+
+    Todo sale de los archivos diarios. Las observaciones escritas a mano en
+    estaciones_simac.csv no se leen: son notas de mantenimiento.
+
+    Args:
+        cuenca_id: identificador de la cuenca.
+        corte: ultimo corte del tablero.
+        dias_ventana: largo de la ventana que termina en el corte.
+
+    Returns:
+        Una fila por estacion, con los dias validos y la mediana de registros
+        diarios dentro de la ultima ventana.
+    """
     inv = pd.read_csv(RAIZ / "data" / "estaciones" / "estaciones_simac.csv",
                       dtype={"station_sk": "Int64"})
     inv = inv[(inv["cuenca"] == cuenca_id) & (inv["variable"] == "precipitacion")]
     filas = []
     for _, f in inv.iterrows():
-        activa = str(f["activa"]).strip().lower() == "si"
-        ultimo, dias = None, None
+        ultimo, dias, validos, registros = None, None, 0, None
         ruta = (RAIZ / "data" / "processed"
                 / f"diario_{int(f['station_sk'])}_precipitacion.csv")
         if ruta.exists():
-            s = pd.read_csv(ruta, parse_dates=["fecha"],
-                            index_col="fecha")["precipitacion"].dropna()
+            d = pd.read_csv(ruta, parse_dates=["fecha"], index_col="fecha")
+            s = d["precipitacion"].dropna()
+            v = d.loc[corte - pd.Timedelta(days=dias_ventana - 1):corte]
+            validos = int(v["precipitacion"].notna().sum())
+            if not v.empty:
+                # un dia sin filas en la API cuenta como cero registros
+                registros = int(v["n_registros"].fillna(0).median())
             if not s.empty:
                 ultimo = s.index.max().date()
                 dias = (date.today() - ultimo).days
         filas.append({"nombre": f["nombre"], "cota": f["cota_msnm"],
-                      "activa": activa, "ultimo": ultimo, "dias": dias,
-                      "nota": str(f["observaciones"] or "")})
+                      "ultimo": ultimo, "dias": dias,
+                      "validos": validos, "registros": registros})
     return pd.DataFrame(filas)
 
 
@@ -333,6 +371,29 @@ def _tarjeta(titulo: str, valor: str, pie: str, color: str) -> str:
             f'<div class="tar-p">{pie}</div></div>')
 
 
+def _lluvia(f: pd.Series, dias: int) -> str:
+    """Lluvia medida y, si a la ventana le faltan dias, su equivalente."""
+    txt = f'{f["valor_bruto"]:.0f} mm'
+    if f["n_validos"] < dias and f["valor_equivalente"] != f["valor_bruto"]:
+        txt += (f' en {f["n_validos"]:.0f} días (equivale a '
+                f'{f["valor_equivalente"]:.0f} en {dias})')
+    return txt
+
+
+def _respaldo(f: pd.Series, dias: int) -> str:
+    """Con que estaciones y dias se calculo un corte del SPI.
+
+    Si faltan dias no los repite: ya los dice _lluvia().
+    """
+    partes = []
+    if f["n_validos"] >= dias:
+        partes.append(f"{dias} de {dias} días con registro")
+    n = f.get("n_estaciones")
+    if pd.notna(n):
+        partes.append(f'{n:.0f} {"estación" if n == 1 else "estaciones"}')
+    return ", ".join(partes)
+
+
 def _panel_cuenca(cuenca_id: str) -> str:
     """Arma el bloque HTML de una cuenca."""
     cfg = C.cargar_cuenca(cuenca_id)
@@ -357,16 +418,20 @@ def _panel_cuenca(cuenca_id: str) -> str:
     if not ok_spi.empty:
         u = ok_spi.iloc[-1]
         catn, catc = categoria_spi(float(u["valor"]))
+        if u.get("confianza") == "preliminar":
+            catn += " (preliminar)"
         tarjetas.append(_tarjeta(
-            "SPI-30 días", f'{u["valor"]:+.2f}',
+            "SPI-30 días", texto_spi(float(u["valor"])),
             f'{catn}<br><span class="min">'
             f'{_periodo(u["fecha_corte"], int(v["dias"]))}<br>'
-            f'llovieron {u["valor_bruto"]:.0f} mm, media '
-            f'{u["media_cal"]:.0f} mm</span>', catc))
+            f'llovieron {_lluvia(u, int(v["dias"]))}, media '
+            f'{u["media_cal"]:.0f} mm<br>'
+            f'{_respaldo(u, int(v["dias"]))}</span>', catc))
     ok_dsl = dsl[dsl["valor"].notna()]
     if not ok_dsl.empty:
         u = ok_dsl.iloc[-1]
-        exceso = u["valor"] - u["media_cal"]
+        # se muestra lo medido, pero se compara el equivalente a la ventana
+        exceso = u["valor_equivalente"] - u["media_cal"]
         color = "#dc2626" if exceso >= 5 else ("#f97316" if exceso >= 2
                                                else "#cbd5e1")
         tarjetas.append(_tarjeta(
@@ -387,10 +452,15 @@ def _panel_cuenca(cuenca_id: str) -> str:
                                     f'{f["no_calculable"]}'})
         else:
             catn, catc = categoria_spi(float(f["valor"]))
+            prel = f.get("confianza") == "preliminar"
+            if prel:
+                catn += " (preliminar)"
             d_spi.append({"etiqueta": _fecha(f["fecha_corte"])[:6],
                           "valor": float(f["valor"]), "color": catc,
+                          "preliminar": prel,
+                          "texto": texto_spi(float(f["valor"])),
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: {catn}. '
-                                    f'{f["valor_bruto"]:.1f} mm frente a una '
+                                    f'{_lluvia(f, int(v["dias"]))} frente a una '
                                     f'media de {f["media_cal"]:.1f} mm'})
 
     d_dsl, medias = [], []
@@ -402,7 +472,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
                           "titulo": f'{f["fecha_corte"]:%d/%m/%Y}: '
                                     f'{f["no_calculable"]}'})
         else:
-            ex = float(f["valor"]) - float(f["media_cal"])
+            ex = float(f["valor_equivalente"]) - float(f["media_cal"])
             col = "#dc2626" if ex >= 5 else ("#f97316" if ex >= 2
                                              else ("#cbd5e1" if ex >= -2
                                                    else "#93c5fd"))
@@ -414,20 +484,25 @@ def _panel_cuenca(cuenca_id: str) -> str:
                                     f'Media histórica {f["media_cal"]:.1f}'})
 
     # ── estaciones ──
-    est = _estaciones(cuenca_id)
-    filas_est, notas = [], []
+    n_dias = int(v["dias"])
+    est = _estaciones(cuenca_id, df["fecha_corte"].max(), n_dias)
+    filas_est = []
     for _, f in est.iterrows():
-        if f["activa"]:
-            estado = (f'<span class="ok">reportando</span>' if (f["dias"] or 99) <= 7
-                      else f'<span class="mal">{f["dias"]} días sin reportar</span>')
+        # el estado sale de la fecha del ultimo dato, no de una marca a mano
+        if pd.isna(f["dias"]):
+            estado = '<span class="off">sin datos</span>'
+        elif f["dias"] <= DIAS_REPORTANDO:
+            estado = '<span class="ok">reportando</span>'
         else:
-            estado = '<span class="off">fuera de operación</span>'
+            estado = (f'<span class="mal">{int(f["dias"])} días sin '
+                      'reportar</span>')
         filas_est.append(
             f'<tr><td>{html.escape(str(f["nombre"]))}</td>'
             f'<td class="num">{f["cota"]} m</td><td>{estado}</td>'
+            f'<td class="num">{f["validos"]} de {n_dias}</td>'
+            f'<td class="num">'
+            f'{"—" if pd.isna(f["registros"]) else int(f["registros"])}</td>'
             f'<td class="min">{f["ultimo"] or "—"}</td></tr>')
-        if f["activa"] and "CUIDADO" in f["nota"]:
-            notas.append(html.escape(f['nota']))
 
     pesos = _pesos(cuenca_id)
 
@@ -443,10 +518,15 @@ def _panel_cuenca(cuenca_id: str) -> str:
         f'<td class="num">{int(r["n_dias"])}</td></tr>'
         for _, r in pesos.iterrows()) or '<tr><td colspan="2">—</td></tr>'
 
+    # Se deduce de los datos de la ultima ventana, no de notas escritas.
     aviso = ""
-    if notas:
-        aviso = ('<div class="aviso"><strong>Limitación de los datos.</strong> '
-                 + " ".join(notas) + "</div>")
+    usadas = est[est["validos"] > 0]
+    if len(usadas) == 1:
+        e = usadas.iloc[0]
+        aviso = ('<div class="aviso"><strong>Una sola estación.</strong> El '
+                 f'último corte usa solo {html.escape(str(e["nombre"]))}, con '
+                 f'{e["validos"]} de {n_dias} días con dato. No hay otra '
+                 'estación en el cálculo con la cual contrastarla.</div>')
 
     sin_calc = df[df["valor"].isna()]
     pie_sin = ""
@@ -457,11 +537,17 @@ def _panel_cuenca(cuenca_id: str) -> str:
                    f'calcular: {html.escape(str(motivo))}. Aparecen en gris, '
                    f'no como cero.</p>')
 
+    pie_prel = ""
+    if any(d.get("preliminar") for d in d_spi):
+        pie_prel = ('<p class="leyenda">Barra punteada: valor preliminar. A la '
+                    'ventana le faltan días y la categoría cambiaría según '
+                    'si llovió o no en ellos.</p>')
+
     return f"""<section class="cuenca">
 {cab}
 <div class="tarjetas">{"".join(tarjetas)}</div>
 <div class="g"><h3>SPI de 30 días</h3>{_barras(d_spi, cero_al_medio=True,
-   ancho_barra=38)}</div>
+   ancho_barra=38)}{pie_prel}</div>
 <div class="g"><h3>Días sin lluvia en la ventana</h3>
   {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}",
            ancho_barra=38)}
@@ -473,6 +559,7 @@ def _panel_cuenca(cuenca_id: str) -> str:
 <details><summary>Estaciones y pesos de Thiessen</summary>
   <div class="dos">
     <table><thead><tr><th>Estación</th><th>Cota</th><th>Estado</th>
+      <th>Días con dato</th><th>Registros por día</th>
       <th>Último dato</th></tr></thead>
       <tbody>{"".join(filas_est)}</tbody></table>
     <table><thead><tr><th>Combinación usada</th><th>Días</th></tr></thead>
@@ -688,7 +775,8 @@ def construir() -> str:
   de corte, comparada con esa misma ventana del calendario en cada año de la
   climatología. La lluvia de operación viene de las estaciones del SIMAC,
   combinadas por polígonos de Thiessen recalculados con las estaciones
-  disponibles cada día.</p>
+  disponibles cada día. Si a una ventana le faltan hasta seis días, la lluvia y
+  los días sin lluvia se llevan a la ventana completa antes de compararlos.</p>
   <p>Los cortes sin barra no son cero: son ventanas sin suficientes días con
   registro. El motivo está en <code>salidas/indicadores_&lt;cuenca&gt;_operacion.csv</code>,
   columna <code>no_calculable</code>.</p>
