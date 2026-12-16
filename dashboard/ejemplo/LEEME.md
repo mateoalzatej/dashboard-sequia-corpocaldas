@@ -1,6 +1,6 @@
 # Ejemplo del tablero
 
-`tablero_2026-12-04.html` es una copia fechada del tablero, para ver qué
+`tablero_2026-12-16.html` es una copia fechada del tablero, para ver qué
 produce el proyecto sin tener que correr la cadena completa.
 
 **Es una foto, no el tablero vivo.** El de verdad se regenera en cada corrida
