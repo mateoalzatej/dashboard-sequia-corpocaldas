@@ -96,7 +96,6 @@ def test_las_estaciones_entran_y_salen_solas(corrida):
     assert n.iloc[-1] == 1       # ya no
     tablero = (destino / "dashboard" / "corp_tablero_sequia.html").read_text("utf-8")
     assert "días sin reportar" in tablero and "sin datos" in tablero
-    assert "Una sola estación" in tablero
 
 
 def test_el_tablero_no_publica_notas_escritas_a_mano(corrida):
@@ -110,3 +109,24 @@ def test_el_tablero_no_publica_notas_escritas_a_mano(corrida):
         for frase in filter(None, (x.strip() for x in nota.split("."))):
             if len(frase) > 15:
                 assert frase not in tablero
+
+
+def test_el_tablero_no_lleva_mensajes_sin_aprobar(corrida):
+    """Los textos del tablero los aprueba Mateo; la confianza queda en el CSV."""
+    destino, _ = corrida
+    tablero = (destino / "dashboard" / "corp_tablero_sequia.html").read_text("utf-8")
+    for texto in ("preliminar", "punteada", "equivale", "llovieron",
+                  "Una sola estación"):
+        assert texto not in tablero
+
+
+def test_nota_de_sin_dato():
+    sys.path.insert(0, str(RAIZ / "src" / "dashboard"))
+    import corp_tablero as T
+    df = pd.DataFrame({"valor": [float("nan"), -1.0], "n_validos": [11, 30],
+                       "n_estaciones": [1, 1], "no_calculable": ["x", None]})
+    assert ("Sin dato: la estación registró menos de 24 de los 30 días."
+            in T._nota_sin_dato(df, 24, 30))
+    assert "las estaciones registraron" in T._nota_sin_dato(
+        df.assign(n_estaciones=2), 24, 30)
+    assert T._nota_sin_dato(df.iloc[1:], 24, 30) == ""

@@ -62,7 +62,10 @@ Cada corte con días faltantes se revisa solo, siempre con la misma regla:
    **esas mismas fechas** en los años de calibración
    (`confianza.cuantil_faltantes` en el YAML).
 3. Si esos dos valores y el publicado caen en la misma categoría, es **firme**.
-   Si no, es **preliminar**, y el tablero lo dibuja con barra punteada.
+   Si no, es **preliminar**.
+
+La marca queda en la columna `confianza` del CSV, para quien revise los datos.
+El tablero no la muestra.
 
 En la misma prueba, con 2, 4 y 6 días faltantes, la categoría resultó
 equivocada en el 1 a 3 % de los firmes y en el 32 a 40 % de los preliminares.
