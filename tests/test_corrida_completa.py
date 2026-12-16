@@ -87,6 +87,14 @@ def test_corre_sin_nada_previo(corrida):
         assert set(spi["confianza"]) == {"firme"}      # no faltan días
 
 
+def test_deja_una_copia_con_la_fecha(corrida):
+    destino, _ = corrida
+    copias = list((destino / "dashboard" / "historial").glob("tablero_*.html"))
+    assert len(copias) == 1
+    vivo = destino / "dashboard" / "corp_tablero_sequia.html"
+    assert copias[0].read_bytes() == vivo.read_bytes()
+
+
 def test_las_estaciones_entran_y_salen_solas(corrida):
     """Nadie marca cuáles están activas: lo dicen los datos."""
     destino, _ = corrida

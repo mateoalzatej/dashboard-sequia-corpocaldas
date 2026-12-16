@@ -26,6 +26,8 @@ data/processed/*
 salidas/*.csv
 dashboard/*.html
 !dashboard/ejemplo/
+# Copias con fecha que deja cada corrida. Quedan en el equipo, no en el repo.
+dashboard/historial/
 
 # ── Bitácora de las corridas: estado local, no del repositorio ─────────────
 salidas/bitacora/*

@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
 import sys
 import time
 import traceback
@@ -68,6 +69,7 @@ DESCARGAR_CDIAC: bool = True
 DESCARGAR_ENSO: bool = True
 CALCULAR: bool = True
 GENERAR_TABLERO: bool = True
+PASOS: tuple[str, ...] = ("cdiac", "enso", "indicadores", "tablero")
 
 log = logging.getLogger("actualizar")
 
@@ -304,6 +306,40 @@ def _anotar_historial(resultados: dict, bitacora: Path) -> None:
     df.to_csv(ruta, index=False)
 
 
+def guardar_copia(resultados: dict, raiz: Path = RAIZ,
+                  hoy: date | None = None) -> Path | None:
+    """Guarda una copia del tablero con la fecha del dia.
+
+    Queda una por dia: si se corre varias veces, la ultima reemplaza a las
+    anteriores. Solo se guarda si los cuatro pasos corrieron y salieron bien,
+    porque si falla la descarga el tablero se regenera con datos viejos y la
+    copia quedaria con una fecha que no le corresponde.
+
+    Args:
+        resultados: {paso: (salio bien, segundos, error)}.
+        raiz: raiz del proyecto.
+        hoy: fecha de la copia; por defecto, la de hoy.
+
+    Returns:
+        Ruta de la copia, o None si no se guardo.
+    """
+    if not all(p in resultados and resultados[p][0] for p in PASOS):
+        log.info("  No se guarda copia del tablero: la corrida no fue completa.")
+        return None
+    origen = raiz / "dashboard" / "corp_tablero_sequia.html"
+    destino = (raiz / "dashboard" / "historial"
+               / f"tablero_{hoy or date.today():%Y-%m-%d}.html")
+    try:
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(origen, destino)
+    except OSError as e:
+        # el tablero ya quedo bien: no poder copiarlo no es una corrida fallida
+        log.warning("  No se pudo guardar la copia del tablero: %s", e)
+        return None
+    log.info("  Copia del tablero: %s", destino.relative_to(raiz))
+    return destino
+
+
 def main() -> int:
     """Corre la actualizacion completa.
 
@@ -367,6 +403,9 @@ def main() -> int:
                      f["n_validos"], f["n_anios_cal"])
 
     _anotar_historial(resultados, bitacora)
+
+    log.info("")
+    guardar_copia(resultados)
 
     fallos = [n for n, (ok, _, _) in resultados.items() if not ok]
     log.info("")

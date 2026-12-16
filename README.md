@@ -157,6 +157,7 @@ dashboard/
   corp_tablero_sequia.html   el tablero vivo                ·  no versionado
   logos/         se incrustan en el encabezado
   ejemplo/       una copia fechada, para verlo sin correr nada
+  historial/     una copia por día de corrida completa     ·  no versionado
 salidas/         indicadores y pesos de Thiessen            ·  no versionado
   bitacora/      registro de cada corrida                   ·  no versionado
 tests/
