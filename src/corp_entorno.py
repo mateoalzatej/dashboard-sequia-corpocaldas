@@ -48,11 +48,27 @@ def _version(texto: str) -> tuple[int, ...]:
 
 
 def faltantes(requisitos: Path = REQUISITOS) -> list[str]:
-    """Lineas de requirements.txt que el interprete en uso no cumple."""
+    """Lineas del archivo de requisitos que el interprete en uso no cumple.
+
+    Sigue las inclusiones "-r otro.txt", que es como requirements-pruebas.txt
+    reutiliza requirements.txt. Sin esto esa linea se tomaba por el nombre de
+    una libreria y salia siempre como faltante.
+
+    Args:
+        requisitos: archivo a revisar.
+
+    Returns:
+        Lista de lineas incumplidas, con la version instalada cuando la hay.
+    """
     faltan = []
     for linea in requisitos.read_text(encoding="utf-8").splitlines():
         linea = linea.split("#")[0].strip()
         if not linea:
+            continue
+        if linea.startswith("-r"):
+            incluido = (requisitos.parent / linea[2:].strip()).resolve()
+            if incluido != requisitos.resolve():
+                faltan.extend(faltantes(incluido))
             continue
         nombre, _, minima = linea.partition(">=")
         try:
