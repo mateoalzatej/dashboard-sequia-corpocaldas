@@ -70,3 +70,34 @@ def test_una_grafica_sin_ningun_valor_marca_cada_corte():
     svg = T._barras(datos)
     assert svg.startswith("<svg") and svg.count(">sin dato<") == 2
     assert "nan" not in svg
+
+
+def _cortes_spi(valores, n_validos=90):
+    return pd.DataFrame({
+        "fecha_corte": pd.to_datetime(["2026-12-01", "2026-12-11"]),
+        "valor": valores, "n_validos": n_validos})
+
+
+def test_tarjeta_spi_muestra_el_ultimo_calculado():
+    t = T._tarjeta_spi(_cortes_spi([-2.04, -1.37]), 90)
+    assert "SPI-90 días" in t and "-1.37" in t and "Moderadamente seco" in t
+    assert "13 sep 2026 – 11 dic 2026" in t
+
+
+def test_tarjeta_spi_sin_ningun_valor():
+    t = T._tarjeta_spi(_cortes_spi([None, None], 42), 90)
+    assert "Sin dato" in t and "42 días con registro de 90" in t
+
+
+def test_la_leyenda_del_spi_va_despues_del_de_90(monkeypatch):
+    base = {"n_estaciones": 1, "media_cal": 700.0, "valor_bruto": 500.0,
+            "no_calculable": None, "n_validos": 90, "valor": -1.0,
+            "fecha_corte": pd.Timestamp("2026-12-11")}
+    filas = [{**base, "indicador": i} for i in ("SPI", "SPI_90", "DSL_dias")]
+    monkeypatch.setattr(T, "_indicadores", lambda _: pd.DataFrame(filas))
+    panel = T._panel_cuenca("tapias")
+    orden = [panel.index(x) for x in ("SPI de 30 días", "SPI de 90 días",
+                                      'class="leyenda cat"', "Días sin lluvia en")]
+    assert orden == sorted(orden)
+    assert panel.count('class="leyenda cat"') == 1
+    assert panel.count('class="tar"') == 3

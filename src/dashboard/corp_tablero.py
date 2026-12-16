@@ -400,6 +400,36 @@ def _tarjeta(titulo: str, valor: str, pie: str, color: str) -> str:
             f'<div class="tar-p">{pie}</div></div>')
 
 
+def _tarjeta_spi(spi: pd.DataFrame, dias: int) -> str:
+    """Tarjeta con el ultimo SPI calculado de una ventana.
+
+    Args:
+        spi: cortes de esa ventana que muestra el tablero.
+        dias: largo de la ventana.
+
+    Returns:
+        La tarjeta. Si ningun corte se pudo calcular, dice "Sin dato" y cuantos
+        dias con registro tiene la ultima ventana. Vacio si no hay cortes.
+    """
+    if spi.empty:
+        return ""
+    titulo = f"SPI-{dias} días"
+    ok = spi[spi["valor"].notna()]
+    if ok.empty:
+        u = spi.iloc[-1]
+        return _tarjeta(
+            titulo, "Sin dato",
+            f'<span class="min">{_periodo(u["fecha_corte"], dias)}<br>'
+            f'{u["n_validos"]:.0f} días con registro de {dias}</span>',
+            BORDE_BLANCO)
+    u = ok.iloc[-1]
+    nombre, color = categoria_spi(float(u["valor"]))
+    return _tarjeta(
+        titulo, texto_spi(float(u["valor"])),
+        f'{nombre}<br><span class="min">{_periodo(u["fecha_corte"], dias)}</span>',
+        BORDE_BLANCO if color == BLANCO else color)
+
+
 def _leyenda_spi() -> str:
     """Las categorias del SPI con su color, de mas seco a mas humedo."""
     piezas = "".join(
@@ -489,17 +519,13 @@ def _panel_cuenca(cuenca_id: str) -> str:
     spi = df[df["indicador"] == "SPI"]
     dsl = df[df["indicador"] == "DSL_dias"]
 
+    n_dias = int(v["dias"])
+
     # ── tarjetas con el ultimo valor ──
     tarjetas = []
-    ok_spi = spi[spi["valor"].notna()]
-    if not ok_spi.empty:
-        u = ok_spi.iloc[-1]
-        catn, catc = categoria_spi(float(u["valor"]))
-        tarjetas.append(_tarjeta(
-            "SPI-30 días", texto_spi(float(u["valor"])),
-            f'{catn}<br><span class="min">'
-            f'{_periodo(u["fecha_corte"], int(v["dias"]))}</span>',
-            BORDE_BLANCO if catc == BLANCO else catc))
+    tarjetas.append(_tarjeta_spi(spi, n_dias))
+    tarjetas += [_tarjeta_spi(df[df["indicador"] == f"SPI_{d}"], d)
+                 for d in v["spi_adicionales"]]
     ok_dsl = dsl[dsl["valor"].notna()]
     if not ok_dsl.empty:
         u = ok_dsl.iloc[-1]
@@ -535,7 +561,6 @@ def _panel_cuenca(cuenca_id: str) -> str:
                                     f'Media histórica {f["media_cal"]:.1f}'})
 
     # ── estaciones ──
-    n_dias = int(v["dias"])
     est = _estaciones(cuenca_id, df["fecha_corte"].max(), n_dias)
     filas_est = []
     for _, f in est.iterrows():
@@ -574,8 +599,9 @@ def _panel_cuenca(cuenca_id: str) -> str:
     return f"""<section class="cuenca">
 {cab}
 <div class="tarjetas">{"".join(tarjetas)}</div>
-<div class="g"><h3>SPI de {n_dias} días</h3>{_barras_spi(spi)}{_leyenda_spi()}</div>
+<div class="g"><h3>SPI de {n_dias} días</h3>{_barras_spi(spi)}</div>
 {graficas_extra}
+<div class="g">{_leyenda_spi()}</div>
 <div class="g"><h3>Días sin lluvia en {n_dias} días</h3>
   {_barras(d_dsl, cero_al_medio=False, media=medias, formato="{:.0f}",
            ancho_barra=38)}
@@ -718,6 +744,8 @@ header.top .sub{margin:0;color:var(--suave);font-size:13.5px}
 .cuenca h2{margin:0 0 3px;font-size:19px}
 .cuenca .sub{margin:0 0 16px;color:var(--suave);font-size:13px}
 .tarjetas{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:20px}
+.columnas .tarjetas{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.columnas .tar{padding:12px 11px}
 .tar{flex:1 1 240px;background:var(--fondo);border:1px solid var(--linea);
      border-left:5px solid #cbd5e1;border-radius:8px;padding:12px 15px}
 .tar-t{font-size:12px;text-transform:uppercase;letter-spacing:.06em;
@@ -770,7 +798,7 @@ footer{color:var(--suave);font-size:12px;border-top:1px solid var(--linea);
 footer code{background:var(--fondo);padding:1px 5px;border-radius:4px}
 @media(max-width:900px){.columnas{grid-template-columns:1fr}
   header.top{flex-wrap:wrap;gap:12px}}
-@media(max-width:620px){.tar-v{font-size:25px}.logos img{height:40px}}
+@media(max-width:620px){.columnas .tarjetas{grid-template-columns:1fr}.tar-v{font-size:25px}.logos img{height:40px}}
 """
 
 
